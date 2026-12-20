@@ -50,7 +50,6 @@ flowchart LR
     LC[license-checker-rseidelsohn]
     FSX[fs-extra]
     J2C[json2csv]
-    COL[colors]
     FFL[fflate]
   end
 
@@ -95,7 +94,6 @@ flowchart LR
   FMT --> MDL
   CORE --> FSX
   CORE --> J2C
-  CORE --> COL
   CORE -- reads --> PJ
   LC -- scans --> NM
   CORE -- writes --> JSON
@@ -143,16 +141,14 @@ sequenceDiagram
   Core->>FS: create run folder P/npm_licenses/‹package›_‹datetime›/
   Core-->>User: "Output folder: ..."
   Core->>FS: write npm_licenses.json (in the run folder)
-  Core-->>User: "Start writing npm license csv"
   Core->>FS: write npm_licenses.csv, .html, .junit.xml, .md (not awaited yet)
-  Core-->>User: "JSON file is created"
-  Core->>FS: copy license files to licenses/ (planLicenseFiles)
+  Core->>FS: copy license files to licenses/ (planLicenseFiles; skipped with ci / licenseFiles: false)
   par CSV, HTML, JUnit
     FS-->>Core: reports written
   and licenses
     FS-->>Core: files copied
   end
-  Core-->>User: "csv / html / junit / markdown file is created at ...", "All licenses files copied successfully."
+  Core-->>User: summary: "Wrote: ...", "License files: ...", "Packages: ...", "Licenses: ...", "Policy: ..."
   Core-->>API: resolved
   API-->>CLI: resolved
   CLI-->>User: exit code 0
@@ -209,8 +205,9 @@ flowchart TD
 
 Notes on the flow:
 
-- The optional report writes (CSV, HTML, JUnit, Markdown) are started before the "JSON file is created" message but
-  awaited together with the license copy. This keeps the original console order while still reporting failures.
+- The optional report writes (CSV, HTML, JUnit, Markdown) are started right after the JSON is written and awaited
+  together with the license copy, so they run in parallel while every failure is still reported. The summary
+  (`runSummary`) is printed only after all of them succeeded, so it never claims a file that was not written.
 - The license policy is *evaluated* before the reports are written (HTML, JUnit and Markdown show the violations) but
   *thrown* last, so a failing audit always leaves every requested report on disk.
 - `Promise.allSettled` is used (not `Promise.all`) so one failure never leaves the other task
@@ -239,8 +236,8 @@ Notes on the flow:
 | Unexpected exception             | `process.on('uncaughtException')` | `Caught exception:` + stack                | 1        |
 | `run()` called without a path    | `src/index.ts`                  | `module stopped working: No path is provided` | n/a: the promise rejects |
 
-A package with no license file is **not** an error: it is listed on the console and counted as "failed" in
-the summary line, and the run still succeeds.
+A package with no license file is **not** an error: it is counted in the summary (`License files: 259 copied; 1
+package has none`), its `license file` field reads `none` in every report, and the run still succeeds.
 
 ## 5. Data model
 
@@ -540,6 +537,10 @@ using a package whose description contains `<b>`, `&`, quotes and a line break.
   shown as text), and the HTML stays small (about 270 KB for 260 packages, mostly package metadata; the copy
   icon is one shared `<symbol>`, not one SVG per row). The cost is that the page needs `licenses/` next to it;
   embedding the text would remove that but add about 340 KB for the same 260 packages.
+- **Without copies** (`ci`, or `licenseFiles: false`) there is nothing to link to: the file name is plain text
+  (`<span class="lic">`) marked "(not copied)", the copy button still carries the complete path, and a line under
+  the date says the license files were not copied. No `href="licenses/…"` is written, so the report has no broken
+  links.
 
 #### Markdown report (`src/markdown-report.ts`)
 - GitHub-flavoured Markdown: a `# License Report for <project name>` heading, `Date: YYYY-MM-DD`, a summary
@@ -596,6 +597,16 @@ the user's decision).
 `planLicenseFiles` decides the file names: packages without a license file go to a "missing" list; every
 other package is copied to `licenses/<name>@<version>`, so the name is predictable and nothing overwrites anything.
 The license files have their own sub-folder so the root of a run folder only holds the reports.
+
+#### A fixed folder for pipelines (`ci`, `prepareFixedFolder`)
+
+With `--ci` / `ci: true` there is no run folder: the reports go straight into the output folder (`npm_licenses` or
+`--outputDir`), so a pipeline finds them at the same path every time. `prepareFixedFolder` creates the folder if
+needed and first deletes the report files a previous run left (`npm_licenses.json`, `.csv`, `.html`, `.junit.xml`,
+`.md`), so a report this run does not write can never pass for a current one. Nothing else in the folder is touched,
+because it may hold other files or even be the project itself. `ci` copies no license files: in a folder that is
+reused, copies from earlier runs would pile up unnoticed, so `ci` together with `licenseFiles: true` is rejected
+before anything is written.
 
 ### Choosing formats: `--format` / `formats`
 
@@ -665,8 +676,10 @@ Documented honestly so they are decisions, not surprises:
 - **Accuracy depends on `license-checker-rseidelsohn`** for license detection. It is pinned to 4.4.2 (Node 18+); the 5.x line needs Node 24. It is maintained by one person, so keep an eye on its releases.
 - **Clarification `checksum` fields are rejected.** The scanner terminates the whole process on a checksum mismatch, which a library must not do, so the field is refused up front.
 - **JUnit on Azure DevOps was validated against the JUnit XSD, not against a live Azure organisation.** Which parts of a test case Azure displays (for example the `system-out` text) is its behaviour, not something this package controls.
-- **The license drawer needs `licenses/` next to the HTML and was checked in Chrome only.** Moving the HTML elsewhere breaks the drawer (the link and "Open in new tab" then 404); other browsers may download an extension-less file instead of displaying it. This was a deliberate choice over embedding the license text.
+- **The license drawer needs `licenses/` next to the HTML and was checked in Chrome only** (with `ci` or
+  `licenseFiles: false` there is no drawer link at all). Moving the HTML elsewhere breaks the drawer (the link and "Open in new tab" then 404); other browsers may download an extension-less file instead of displaying it. This was a deliberate choice over embedding the license text.
 - **The HTML report is a static snapshot.** Sorting and filtering work in the browser, but the page does not re-scan; large dependency trees produce a large file (about 150 KB for 260 packages).
 - **The browser behaviour of the HTML report (sort, filter) is checked in a DOM emulator and by eye in a real browser, not by an automated browser test in the suite.**
 - **`failOn` / `onlyAllow` are evaluated by this package**, not by the scanner (the scanner calls `process.exit`). Dual licenses count as having every listed license for `failOn`, and as passing `onlyAllow` if any one is allowed.
-- Progress output is plain `console` logging; there is no quiet or structured-logging mode.
+- Progress output is plain `console` text with no colour codes (the same in a terminal and a build log): the output
+  folder, then a five-line summary. There is no quiet or structured (JSON) logging mode.

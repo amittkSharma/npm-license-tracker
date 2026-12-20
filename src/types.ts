@@ -23,6 +23,14 @@ export interface RunOptions {
   allowIncomplete?: boolean;
   /** Folder to create the run folder in. Defaults to `<path>/npm_licenses`, inside the scanned project. */
   outputDir?: string;
+  /** Copy each package's license file into `licenses/` next to the reports. Defaults to `true` (`false` with `ci`). */
+  licenseFiles?: boolean;
+  /**
+   * For build pipelines: write the reports straight into the output folder (`outputDir`, default
+   * `<path>/npm_licenses`) instead of a new timestamped folder, replacing the reports of the previous run, and
+   * copy no license files. Only this tool's own report files are replaced; nothing else in the folder is touched.
+   */
+  ci?: boolean;
   /** Skip devDependencies (and everything only they pull in) */
   production?: boolean;
   /** Skip packages marked `"private": true` */
@@ -88,7 +96,7 @@ export interface LicenseReport {
 
 /** What `run()` resolves with. */
 export interface RunResult {
-  /** The folder created for this run, holding the reports and `licenses/` (absolute) */
+  /** The folder holding this run's reports and, unless turned off, `licenses/` (absolute). With `ci`, the output folder itself. */
   outputFolder: string;
 }
 

@@ -23,11 +23,14 @@ You will see something like this:
 
 ```
 Output folder: /your/project/npm_licenses/my-app_2026-10-02_09-30-00
-csv file is created at .../npm_licenses.csv
-html file is created at .../npm_licenses.html
-...
-Total licenses file copied successfully: 259 and failed:1
+Wrote: json, csv, html, junit, markdown
+License files: 259 copied; 1 package has none
+Packages: 260 (12 direct, 248 transitive), installed with npm 7 or newer
+Licenses: MIT 186, ISC 49, Apache-2.0 5, BlueOak-1.0.0 4, BSD-2-Clause 4, MIT OR Apache-2.0 3, MIT OR CC0-1.0 3, BSD-3-Clause 2, 4 more
+Policy: not checked (no --failOn or --onlyAllow rule)
 ```
+
+The output is plain text (no colours), so it reads the same in a terminal and in a build log.
 
 Open `npm_licenses.html` in your browser. That's it.
 
@@ -94,6 +97,18 @@ The report is always written first, so a failing check still leaves the files to
 npx npm-license-tracker --path . --outputDir ../license-results --format all
 ```
 
+**In a build pipeline** (`--ci`): the reports go straight into `npm_licenses/` (or `--outputDir`), so their path is
+the same on every run, and no license files are copied:
+
+```sh
+npx npm-license-tracker --path . --ci --production --format junit,html --onlyAllow "MIT;ISC;Apache-2.0"
+# always: npm_licenses/npm_licenses.json, npm_licenses/npm_licenses.junit.xml, npm_licenses/npm_licenses.html
+```
+
+Each `--ci` run replaces the reports of the previous one (only `npm_licenses.*` files; anything else in the folder is
+left alone). In the HTML report, the license file column then shows each file's name, marked "not copied", and its
+full path can still be copied. To keep the license texts as evidence, leave out `--ci`.
+
 **GitHub Actions:**
 
 ```yaml
@@ -127,7 +142,8 @@ steps:
 
 Use `succeededOrFailed()` on the publishing steps: when the policy fails, the first step exits with `1`, and you
 still want the report. Publish the whole `npm_licenses` folder, because the HTML report reads the `licenses/` folder
-next to it.
+next to it. With `--ci`, the JUnit file is always at `npm_licenses/npm_licenses.junit.xml`, so no `**/` pattern is
+needed.
 
 ## Options
 
@@ -136,6 +152,8 @@ next to it.
 | `--path <folder>`                                    | The project to scan (the folder with `package.json`). **Required.**                                           |
 | `--format <list>`                                    | Reports to write besides the JSON: `csv`, `html`, `junit`, `markdown`, or `all`. Example: `--format html,csv` |
 | `--outputDir <folder>`                               | Where to put the results. Default: `npm_licenses` inside the project.                                         |
+| `--ci`                                               | For build pipelines: write the reports straight into the output folder (same path every run) and copy no license files. |
+| `--noLicenseFiles`                                   | Do not copy the license files into `licenses/`. The reports are unchanged.                                    |
 | `--production`                                       | Skip devDependencies and anything only they need.                                                             |
 | `--failOn <list>`                                    | Exit `1` if a package has one of these licenses, e.g. `"GPL-3.0;AGPL-3.0"`.                                   |
 | `--onlyAllow <list>`                                 | Exit `1` unless every package's license is covered by this list.                                              |
@@ -185,17 +203,20 @@ Every package gets the same ten fields in every format:
   `peerDependencies`). **transitive** means it came in through another package.
 - The package manager and its version are stored next to the packages (in the CSV, as two extra columns).
 - The HTML report can search, filter and sort, and clicking a license file opens it in a side panel. Keep
-  `npm_licenses.html` next to its `licenses/` folder so the panel can find the files.
+  `npm_licenses.html` next to its `licenses/` folder so the panel can find the files. With `--ci` or
+  `--noLicenseFiles` there are no copies, so the file name is shown as plain text marked "not copied".
 
 ## Questions
 
 **Does it change my project?** No. It only reads files, and writes its results to one new folder (default
 `npm_licenses` inside the project, or wherever `--outputDir` says). Add `npm_licenses/` to your `.gitignore`.
+With `--ci` it writes into that folder directly and replaces only its own `npm_licenses.*` report files.
 
 **Does it need internet?** No. The HTML report doesn't load anything from the web either.
 
 **Where are my results?** The tool prints `Output folder: ...`. Every run creates a **new** folder named after the
-package and the time, so nothing is overwritten. Old folders are not deleted.
+package and the time, so nothing is overwritten. Old folders are not deleted. With `--ci` the output folder itself is
+used, so the path never changes.
 
 **What do `UNKNOWN`, `*` and "No information found" mean?**
 `UNKNOWN` means the package states no license and ships no license file; check it by hand. A `*` (like `BSD*`)
@@ -253,6 +274,8 @@ try {
     formats: ["html", "markdown"], // or 'all'
     production: true,
     failOn: ["GPL-3.0"],
+    // ci: true,            // same as --ci
+    // licenseFiles: false, // same as --noLicenseFiles
   });
   console.log(`Reports are in ${outputFolder}`);
 } catch (err) {

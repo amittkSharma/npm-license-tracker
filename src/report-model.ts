@@ -23,6 +23,8 @@ export interface ReportMeta {
   projectName: string;
   generatedAt: Date;
   violations?: PolicyViolation[];
+  /** Whether the license files are copied into `licenses/` next to the reports. Defaults to `true`. */
+  licenseFiles?: boolean;
 }
 
 interface ReportRow {

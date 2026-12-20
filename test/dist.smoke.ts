@@ -30,7 +30,7 @@ test('every exports entry resolves and exposes run()', () => {
 test('compiled CLI produces the report', async () => {
   const root = makeFixture();
   const { stdout } = await exec(process.execPath, [pkg.bin['npm-tracker'], '--path', root]);
-  assert.match(stdout, /JSON file is created/);
+  assert.match(stdout, /^Wrote: json$/m);
   assert.ok(existsSync(join(runDir(root), 'npm_licenses.json')));
 });
 

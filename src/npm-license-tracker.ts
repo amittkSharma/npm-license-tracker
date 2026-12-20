@@ -1,15 +1,19 @@
+import { mkdir, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import colors from 'colors';
 import fs from 'fs-extra';
 import { findScanGaps, IncompleteScanError, type ScanGap } from './completeness';
 import { completeScan, type ScanDirectory } from './completion';
 import * as exceptions from './exceptions';
-import { type Format, selectFormats } from './formats';
+import { FORMATS, type Format, selectFormats } from './formats';
 import { realPath } from './fs-utils';
-import { detectPackageManager, type PackageManagerInfo } from './package-manager';
+import {
+  describePackageManager,
+  detectPackageManager,
+  type PackageManagerInfo,
+} from './package-manager';
 import { scanPnp } from './pnp';
-import { checkLicensePolicy, LicensePolicyError } from './policy';
-import { licenseFileName, type ReportMeta, runFolderName } from './report-model';
+import { checkLicensePolicy, LicensePolicyError, type PolicyViolation } from './policy';
+import { licenseFileName, type ReportMeta, runFolderName, summarize } from './report-model';
 import type {
   DeclaredDependency,
   LicenseInfo,
@@ -197,13 +201,11 @@ async function writeFormat(
   report: LicenseReport,
   meta: ReportMeta,
 ): Promise<void> {
-  console.log(colors.yellow(`Start writing npm license ${format.label}`));
   try {
     await fs.writeFile(file, format.render(report, meta));
   } catch (err) {
     throw new Error(`Unable to generate the ${format.label} file due to ${err}`);
   }
-  console.log(colors.green(`${format.label} file is created at`), file);
 }
 
 /**
@@ -223,29 +225,44 @@ export async function createRunFolder(parent: string, name: string): Promise<str
   }
 }
 
+/** File names of every report a run can write (`npm_licenses.json`, `npm_licenses.csv`, ...). */
+const reportFileNames = (): string[] =>
+  ['json', ...FORMATS.map((f) => f.extension)].map((ext) => `${fileOptions.reportName}.${ext}`);
+
+/**
+ * Prepares `folder` to receive a run's reports directly (the `ci` option): creates it if needed and removes
+ * the report files a previous run left, so a report this run does not write can never pass for a current one.
+ * Only this tool's own report files are removed; the folder may hold other files (it may even be the project).
+ */
+export async function prepareFixedFolder(folder: string): Promise<string> {
+  await mkdir(folder, { recursive: true });
+  await Promise.all(reportFileNames().map((name) => rm(join(folder, name), { force: true })));
+  return folder;
+}
+
 export async function writeReports(
   report: LicenseReport,
   formats: Format[],
   meta: ReportMeta,
   /** Where run folders are created; defaults to `<project>/npm_licenses` */
   outputDir?: string,
+  /** Write into the output folder itself, replacing the previous reports, instead of a new run folder */
+  fixedFolder = false,
 ): Promise<{
   destinationFolder: string;
-  updatedResult: LicenseReport;
   /** Settle when the optional reports are written; empty when none were requested. */
   extras: Promise<void>[];
 }> {
   const parent = resolve(outputDir ?? join(report.license.path, fileOptions.outputFolderName));
   let destinationFolder: string;
   try {
-    destinationFolder = await createRunFolder(
-      parent,
-      runFolderName(meta.projectName, meta.generatedAt),
-    );
+    destinationFolder = fixedFolder
+      ? await prepareFixedFolder(parent)
+      : await createRunFolder(parent, runFolderName(meta.projectName, meta.generatedAt));
   } catch (err) {
     throw new Error(`${exceptions.ErrorInWritingFile(parent)} (${err})`);
   }
-  console.log(colors.green('Output folder:'), destinationFolder);
+  console.log('Output folder:', destinationFolder);
   const reportFile = (extension: string) =>
     join(destinationFolder, `${fileOptions.reportName}.${extension}`);
   try {
@@ -253,9 +270,9 @@ export async function writeReports(
   } catch (err) {
     throw new Error(`${exceptions.ErrorInWritingFile(reportFile('json'))} (${err})`);
   }
-  // Not awaited here so the console order stays: "Start writing csv", "JSON file is created", ...
+  // not awaited here, so the optional reports are written while the license files are copied
   const extras = formats.map((f) => writeFormat(f, reportFile(f.extension), report, meta));
-  return { destinationFolder, updatedResult: report, extras };
+  return { destinationFolder, extras };
 }
 
 /**
@@ -289,12 +306,8 @@ async function copyLicenseFile(src: string, dest: string): Promise<void> {
 
 async function copyLicenseFiles(
   destinationFolder: string,
-  updatedResult: LicenseReport,
+  files: Record<string, string>,
 ): Promise<void> {
-  const { files, missing } = planLicenseFiles(updatedResult.license.packages);
-  for (const key of missing) {
-    console.log(colors.red('No license file is available for package:'), key);
-  }
   try {
     await Promise.all(
       Object.entries(files).map(([name, src]) =>
@@ -304,12 +317,49 @@ async function copyLicenseFiles(
   } catch (err) {
     throw new Error(`Error in copying files: ${err}`);
   }
-  console.log(colors.green('All licenses files copied successfully.'));
-  console.log(
-    colors.green(
-      `Total licenses file copied successfully: ${Object.keys(files).length} and failed:${missing.length} :`,
-    ),
-  );
+}
+
+/** Licenses listed by name in the console summary; the rest are counted. The reports list them all. */
+const SUMMARY_LICENSES = 8;
+
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The lines printed once a run has written everything: what was written, the license files, the packages,
+ * the licenses and the policy result. Plain text with no colour codes, so it reads the same in a terminal
+ * and in a build log.
+ */
+export function runSummary(
+  report: LicenseReport,
+  run: {
+    formats: Format[];
+    /** Whether the license files were copied */
+    licenseFiles: boolean;
+    plan: ReturnType<typeof planLicenseFiles>;
+    /** Whether a --failOn or --onlyAllow rule was given */
+    policyChecked: boolean;
+    violations: PolicyViolation[];
+  },
+): string[] {
+  const { total, direct, transitive, licenses } = summarize(report);
+  const pm = report.license.packageManager;
+  const listed = licenses.slice(0, SUMMARY_LICENSES).map(([name, n]) => `${name} ${n}`);
+  if (licenses.length > SUMMARY_LICENSES) listed.push(`${licenses.length - SUMMARY_LICENSES} more`);
+  const without = run.plan.missing.length
+    ? `; ${count(run.plan.missing.length, 'package has', 'packages have')} none`
+    : '';
+  const policy = !run.policyChecked
+    ? 'not checked (no --failOn or --onlyAllow rule)'
+    : run.violations.length
+      ? `failed, ${count(run.violations.length, 'package', 'packages')}`
+      : 'passed';
+  return [
+    `Wrote: ${['json', ...run.formats.map((f) => f.label)].join(', ')}`,
+    `License files: ${run.licenseFiles ? `${Object.keys(run.plan.files).length} copied` : 'not copied'}${without}`,
+    `Packages: ${total} (${direct} direct, ${transitive} transitive)${pm && pm.name !== 'unknown' ? `, installed with ${describePackageManager(pm)}` : ''}`,
+    ...(listed.length ? [`Licenses: ${listed.join(', ')}`] : []),
+    `Policy: ${policy}`,
+  ];
 }
 
 /** Only a plain `name: "range"` object is a dependency list; anything else in package.json is ignored. */
@@ -366,6 +416,11 @@ export async function readModulePackageJson(path: string): Promise<ProjectInfo> 
 export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult> {
   const { path } = parameter;
   const formats = selectFormats(parameter); // before any work, so a typo fails fast
+  if (parameter.ci && parameter.licenseFiles === true) {
+    // ci writes into the same folder every time, where copied files of earlier runs would pile up unnoticed
+    throw new Error('The ci option does not copy license files: remove licenseFiles: true, or ci');
+  }
+  const licenseFiles = parameter.licenseFiles ?? !parameter.ci;
   if (parameter.clarificationsFile)
     validateClarificationsFile(resolve(parameter.clarificationsFile));
   const { name, declared, rootKey } = await readModulePackageJson(path);
@@ -387,27 +442,30 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
   if (gaps.length) {
     // fail before anything is written, unless the user explicitly accepts an incomplete report
     if (!parameter.allowIncomplete) throw new IncompleteScanError(gaps);
-    console.warn(colors.yellow(`Warning: ${new IncompleteScanError(gaps).message}`));
+    console.warn(`Warning: ${new IncompleteScanError(gaps).message}`);
   }
   const report = getExtendedJson(path, result, declared, rootKey, packageManager);
   // evaluated up front (the JUnit/HTML reports show it) but thrown last, so reports are always written
-  const violations = checkLicensePolicy(report.license.packages, {
-    failOn: toList(parameter.failOn),
-    onlyAllow: toList(parameter.onlyAllow),
-  });
+  const rules = { failOn: toList(parameter.failOn), onlyAllow: toList(parameter.onlyAllow) };
+  const violations = checkLicensePolicy(report.license.packages, rules);
   const written = await writeReports(
     report,
     formats,
-    { projectName: name, generatedAt: new Date(), violations },
+    { projectName: name, generatedAt: new Date(), violations, licenseFiles },
     parameter.outputDir,
+    parameter.ci,
   );
-  console.log(colors.green('JSON file is created'));
+  const plan = planLicenseFiles(report.license.packages);
   const outcomes = await Promise.allSettled([
     ...written.extras,
-    copyLicenseFiles(written.destinationFolder, written.updatedResult),
+    ...(licenseFiles ? [copyLicenseFiles(written.destinationFolder, plan.files)] : []),
   ]);
   const failed = outcomes.find((o): o is PromiseRejectedResult => o.status === 'rejected');
   if (failed) throw failed.reason;
+  const policyChecked = rules.failOn.length > 0 || rules.onlyAllow.length > 0;
+  console.log(
+    runSummary(report, { formats, licenseFiles, plan, policyChecked, violations }).join('\n'),
+  );
   if (violations.length) throw new LicensePolicyError(violations, written.destinationFolder);
   return { outputFolder: written.destinationFolder };
 }

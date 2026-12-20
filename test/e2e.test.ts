@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -22,7 +29,8 @@ test('CLI writes JSON, CSV and license files', async () => {
   const { stdout } = await cli('--path', root, '--isExcel');
   const out = runDir(root);
   assert.match(stdout, /Paths to traverse:- /);
-  assert.match(stdout, /Total licenses file copied successfully: 3 and failed:1 :/);
+  assert.match(stdout, /^Wrote: json, csv$/m);
+  assert.match(stdout, /^License files: 3 copied; 1 package has none$/m); // @sc/bar has none
   await waitFor(join(out, 'npm_licenses.csv'));
 
   const report = JSON.parse(readFileSync(join(out, 'npm_licenses.json'), 'utf8'));
@@ -142,7 +150,7 @@ test('dependencyType is right for any version range style', async () => {
 test('CLI works for a project without devDependencies or name/version', async () => {
   const root = makeFixture({ devDependencies: undefined, name: undefined, version: undefined });
   const { stdout } = await cli('--path', root);
-  assert.match(stdout, /JSON file is created/);
+  assert.match(stdout, /^Wrote: json$/m);
   const report = JSON.parse(readFileSync(join(runDir(root), 'npm_licenses.json'), 'utf8'));
   assert.equal(report.license.packages['baz:3.0.0'].dependencyType, 'transitive');
 });
@@ -582,4 +590,124 @@ test('a 400-character project name still produces a valid run folder', async () 
   const { outputFolder } = await run({ path: root });
   assert.ok(Buffer.byteLength(basename(outputFolder)) < 255, 'a valid file name');
   assert.ok(existsSync(join(outputFolder, 'npm_licenses.json')));
+});
+
+test('noLicenseFiles: the same report, without the licenses/ folder', async () => {
+  const root = makeFixture();
+  const copied = await run({ path: root, formats: ['csv'] });
+  const plain = await run({ path: root, formats: ['csv'], licenseFiles: false });
+  assert.ok(existsSync(join(copied.outputFolder, 'licenses')));
+  assert.deepEqual(readdirSync(plain.outputFolder).sort(), [
+    'npm_licenses.csv',
+    'npm_licenses.json',
+  ]);
+  for (const file of ['npm_licenses.json', 'npm_licenses.csv']) {
+    assert.equal(
+      readFileSync(join(plain.outputFolder, file), 'utf8'),
+      readFileSync(join(copied.outputFolder, file), 'utf8'),
+      file,
+    );
+  }
+});
+
+test('CLI --noLicenseFiles: no licenses/ folder, and the summary and HTML say the files were not copied', async () => {
+  const root = makeFixture();
+  const { stdout } = await cli('--path', root, '--noLicenseFiles', '--isHtml');
+  assert.match(stdout, /^License files: not copied; 1 package has none$/m);
+  const out = runDir(root);
+  assert.deepEqual(readdirSync(out).sort(), ['npm_licenses.html', 'npm_licenses.json']);
+  const html = readFileSync(join(out, 'npm_licenses.html'), 'utf8');
+  assert.doesNotMatch(html, /href="licenses\//);
+  assert.match(html, /License files were not copied with this report/);
+});
+
+test('CLI --ci writes into npm_licenses itself and replaces only its own previous reports', async () => {
+  const root = makeFixture();
+  const out = join(root, 'npm_licenses');
+  const first = await cli('--path', root, '--ci', '--format', 'html,csv');
+  assert.ok(first.stdout.includes(`Output folder: ${out}\n`), first.stdout);
+  assert.match(first.stdout, /^License files: not copied; 1 package has none$/m);
+  assert.deepEqual(readdirSync(out).sort(), [
+    'npm_licenses.csv',
+    'npm_licenses.html',
+    'npm_licenses.json',
+  ]);
+  // files that are not this tool's reports, even with a similar name, are left alone
+  writeFileSync(join(out, 'notes.txt'), 'keep me');
+  writeFileSync(join(out, 'npm_licenses.txt'), 'keep me too');
+  const second = await cli('--path', root, '--ci', '--format', 'markdown');
+  assert.match(second.stdout, /^Wrote: json, markdown$/m);
+  // the HTML and CSV of the first run are gone, so nothing stale can pass for a current report
+  assert.deepEqual(readdirSync(out).sort(), [
+    'notes.txt',
+    'npm_licenses.json',
+    'npm_licenses.md',
+    'npm_licenses.txt',
+  ]);
+  assert.equal(readFileSync(join(out, 'notes.txt'), 'utf8'), 'keep me');
+});
+
+test('ci with outputDir writes into that folder and leaves the rest of it untouched', async () => {
+  const root = makeFixture();
+  const target = mkdtempSync(join(tmpdir(), 'nlt-ci-'));
+  writeFileSync(join(target, 'keep.txt'), 'keep');
+  mkdirSync(join(target, 'licenses'));
+  writeFileSync(join(target, 'licenses', 'mine'), 'not ours');
+  const { outputFolder } = await run({
+    path: root,
+    ci: true,
+    outputDir: target,
+    formats: ['junit'],
+  });
+  assert.equal(outputFolder, target);
+  assert.deepEqual(readdirSync(target).sort(), [
+    'keep.txt',
+    'licenses',
+    'npm_licenses.json',
+    'npm_licenses.junit.xml',
+  ]);
+  assert.deepEqual(readdirSync(join(target, 'licenses')), ['mine']);
+});
+
+test('ci never copies license files: asking for both fails before anything is written', async () => {
+  const root = makeFixture();
+  await assert.rejects(
+    run({ path: root, ci: true, licenseFiles: true }),
+    /The ci option does not copy license files/,
+  );
+  assert.equal(existsSync(join(root, 'npm_licenses')), false);
+});
+
+test('CLI --ci with a policy violation: the summary, the reports in the fixed folder, then exit 1', async () => {
+  const root = makeFixture();
+  await assert.rejects(
+    cli('--path', root, '--ci', '--format', 'junit', '--onlyAllow', 'MIT;ISC'),
+    (err: { code: number; stdout: string; stderr: string }) => {
+      assert.equal(err.code, 1);
+      assert.match(err.stdout, /^Policy: failed, 1 package$/m);
+      assert.match(err.stderr, /baz:3\.0\.0 \(Apache-2\.0\): not allowed by the onlyAllow list/);
+      return true;
+    },
+  );
+  assert.ok(existsSync(join(root, 'npm_licenses', 'npm_licenses.junit.xml')));
+  await assert.rejects(
+    run({ path: root, ci: true, onlyAllow: ['MIT', 'ISC'] }),
+    (err: LicensePolicyError) => err.outputFolder === join(root, 'npm_licenses'),
+  );
+});
+
+test('the summary counts packages and licenses and reports the policy result, in plain text', async () => {
+  const root = makeFixture();
+  // FORCE_COLOR makes colour libraries colour even a pipe: the output must stay plain regardless
+  const { stdout } = await exec(
+    process.execPath,
+    ['--import', 'tsx', 'bin/npm-tracker.ts', '--path', root, '--failOn', 'GPL-3.0'],
+    { env: { ...process.env, FORCE_COLOR: '1' } },
+  );
+  assert.match(stdout, /^Packages: 4 \(3 direct, 1 transitive\), installed with npm/m);
+  assert.match(stdout, /^Licenses: Apache-2\.0 1, ISC 1, MIT 1, MIT OR ISC 1$/m);
+  assert.match(stdout, /^Policy: passed$/m);
+  assert.ok(!stdout.includes('\u001b['), 'no colour codes');
+  const unchecked = await cli('--path', makeFixture());
+  assert.match(unchecked.stdout, /^Policy: not checked \(no --failOn or --onlyAllow rule\)$/m);
 });

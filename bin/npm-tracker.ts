@@ -23,6 +23,11 @@ program
     '--outputDir <folder>',
     'Where to put the results (default: npm_licenses inside the project)',
   )
+  .option(
+    '--ci',
+    "For build pipelines: write the reports straight into the output folder, replacing the last run's, and copy no license files",
+  )
+  .option('--noLicenseFiles', 'Do not copy the license files into licenses/ next to the reports')
   .option('--production', 'Skip devDependencies and anything only they need')
   .option(
     '--failOn <list>',
@@ -50,8 +55,9 @@ Examples:
   npm-tracker --path . --format all
   npm-tracker --path . --production --format html,markdown
   npm-tracker --path . --failOn "GPL-3.0;AGPL-3.0"
+  npm-tracker --path . --ci --production --format junit --onlyAllow "MIT;ISC;Apache-2.0"
 
-Every run writes to a new folder and prints where. Exit code 1 means a --failOn / --onlyAllow rule
+Every run writes to a new folder and prints where (with --ci: always the same folder, npm_licenses by default). Exit code 1 means a --failOn / --onlyAllow rule
 matched, the scan was incomplete (a dependency is missing or unreadable), or something failed.`,
   );
 
@@ -65,6 +71,8 @@ const options = program.opts<{
   isMarkdown?: boolean;
   format?: string;
   outputDir?: string;
+  ci?: boolean;
+  noLicenseFiles?: boolean;
   allowIncomplete?: boolean;
   production?: boolean;
   excludePrivatePackages?: boolean;
@@ -88,6 +96,9 @@ run({
   isMarkdown: options.isMarkdown || false,
   formats: options.format as RunOptions['formats'], // validated by run()
   outputDir: options.outputDir,
+  ci: options.ci,
+  // undefined unless given, so --ci decides
+  licenseFiles: options.noLicenseFiles ? false : undefined,
   allowIncomplete: options.allowIncomplete,
   production: options.production,
   excludePrivatePackages: options.excludePrivatePackages,

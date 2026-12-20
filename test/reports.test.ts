@@ -14,7 +14,7 @@ import { renderHtmlReport } from '../src/html-report';
 import { run } from '../src/index';
 import { renderJUnitReport } from '../src/junit-report';
 import { renderMarkdownReport } from '../src/markdown-report';
-import { planLicenseFiles, writeReports } from '../src/npm-license-tracker';
+import { planLicenseFiles, runSummary, writeReports } from '../src/npm-license-tracker';
 import { REPORT_FIELDS } from '../src/report-model';
 import type { LicenseReport, PackageEntry } from '../src/types';
 import {
@@ -781,4 +781,49 @@ test('CSV: cells a spreadsheet would run as a formula are neutralised, ordinary 
   assert.equal(cell('description'), "'=1+1");
   assert.equal(cell('publisher'), "'@evil(A1)");
   assert.equal(cell('package name'), '@scope-pkg'); // a scoped name is not a formula
+});
+
+test('HTML without copied license files: no links into licenses/, the name marked, the path still copyable', () => {
+  const html = renderHtmlReport(reportOf(lf()), { ...meta, licenseFiles: false });
+  const cell = cellsOf(html)[REPORT_FIELDS.indexOf('license file')];
+  assert.match(
+    cell,
+    /^<span class="lic" title="\/work\/app\/node_modules\/pkg\/LICENSE\.md">LICENSE\.md<\/span> <span class="nc">\(not copied\)<\/span><button type="button" class="copy" data-path="\/work\/app\/node_modules\/pkg\/LICENSE\.md"/,
+  );
+  assert.doesNotMatch(html, /href="licenses\//);
+  assert.match(headerOfHtml(html), /License files were not copied with this report/);
+  assert.equal(parseHtml(html).rows[0]['license file'], '/work/app/node_modules/pkg/LICENSE.md');
+  // the default report keeps its links and has no such note
+  const copied = renderHtmlReport(reportOf(lf()), meta);
+  assert.match(copied, /<a class="lic" href="licenses\/pkg%401\.0\.0"/);
+  assert.doesNotMatch(copied, /not copied/);
+});
+
+test('HTML without copied license files: hostile paths cannot break out of the attributes either', () => {
+  const evil = lf({ 'license file': '/x" onclick="alert(2)" data-x="/LICENSE' });
+  const html = renderHtmlReport(reportOf(evil), { ...meta, licenseFiles: false });
+  assert.doesNotMatch(cellsOf(html)[REPORT_FIELDS.indexOf('license file')], /\sonclick="/);
+  assert.equal(parseHtml(html).rows[0]['license file'], evil['license file']);
+});
+
+test('summary: names the 8 most common licenses and counts the rest', () => {
+  const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const report = reportOf(
+    ...ids.map((id, i) => entry({ 'package name': `p${i}`, licenses: id, 'license file': 'none' })),
+  );
+  const plan = planLicenseFiles(report.license.packages);
+  const lines = runSummary(report, {
+    formats: [],
+    licenseFiles: true,
+    plan,
+    policyChecked: false,
+    violations: [],
+  });
+  assert.deepEqual(lines, [
+    'Wrote: json',
+    'License files: 0 copied; 10 packages have none',
+    'Packages: 10 (10 direct, 0 transitive)',
+    'Licenses: A 1, B 1, C 1, D 1, E 1, F 1, G 1, H 1, 2 more',
+    'Policy: not checked (no --failOn or --onlyAllow rule)',
+  ]);
 });

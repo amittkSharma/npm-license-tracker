@@ -68,7 +68,6 @@
     "release": "commit-and-tag-version --release-as 4.0.0"
   },
   "dependencies": {
-    "colors": "1.4.0",
     "commander": "13.1.0",
     "fflate": "0.8.3",
     "fs-extra": "11.4.1",
