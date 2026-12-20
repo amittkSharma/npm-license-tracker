@@ -48,7 +48,6 @@ flowchart LR
   subgraph Libs[Third-party libraries]
     CMD[commander]
     LC[license-checker-rseidelsohn]
-    FSX[fs-extra]
     CSVS[csv-stringify]
     FFL[fflate]
   end
@@ -92,7 +91,6 @@ flowchart LR
   JUN --> MDL
   MKD --> MDL
   FMT --> MDL
-  CORE --> FSX
   CORE --> CSVS
   CORE -- reads --> PJ
   LC -- scans --> NM

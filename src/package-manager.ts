@@ -1,5 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import fs from 'fs-extra';
 import { readPackageJson, usesPnpmStore } from './fs-utils';
 
 export interface PackageManagerInfo {
@@ -20,12 +20,12 @@ export interface PackageManagerInfo {
 
 const read = (root: string, file: string): string | undefined => {
   try {
-    return fs.readFileSync(join(root, file), 'utf8');
+    return readFileSync(join(root, file), 'utf8');
   } catch {
     return undefined;
   }
 };
-const has = (root: string, file: string): boolean => fs.existsSync(join(root, file));
+const has = (root: string, file: string): boolean => existsSync(join(root, file));
 
 /** `lockfileVersion` of an npm lockfile; a corrupt or empty one only costs the hint. */
 function lockfileVersionOf(text: string | undefined): string {

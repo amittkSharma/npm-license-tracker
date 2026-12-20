@@ -1,5 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { unzipSync } from 'fflate';
-import fs from 'fs-extra';
 
 /**
  * Yarn Plug'n'Play keeps packages in zip archives and addresses a file inside one as
@@ -15,12 +15,12 @@ export function readZipEntries(
   zip: string,
   wanted: (name: string) => boolean,
 ): Record<string, Uint8Array> {
-  return unzipSync(fs.readFileSync(zip), { filter: (file) => wanted(file.name) });
+  return unzipSync(readFileSync(zip), { filter: (file) => wanted(file.name) });
 }
 
 /** The bytes of a file addressed by a virtual path, or undefined when it is not inside the archive. */
 export function readVirtualFile(path: string): Uint8Array | undefined {
   const parts = splitZipPath(path);
-  if (!parts || !fs.existsSync(parts.zip)) return undefined;
+  if (!parts || !existsSync(parts.zip)) return undefined;
   return readZipEntries(parts.zip, (name) => name === parts.inner)[parts.inner];
 }

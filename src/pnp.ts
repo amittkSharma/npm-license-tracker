@@ -1,9 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import fs from 'fs-extra';
 import { isExcludedPackage, type ScanGap } from './completeness';
 import type { ScanDirectory } from './completion';
-import { type PackageJson, readPackageJson, realPath } from './fs-utils';
+import { type PackageJson, readJson, readPackageJson, realPath } from './fs-utils';
 import { mapLimit } from './pool';
 import type { DeclaredDependency, LicenseMap, RunOptions } from './types';
 import { readZipEntries, splitZipPath } from './zip-fs';
@@ -44,9 +45,9 @@ const unescapeJsString = (literal: string): string =>
 export function readPnpState(root: string): PnpState {
   try {
     const dataFile = join(root, '.pnp.data.json');
-    if (fs.existsSync(dataFile)) return fs.readJsonSync(dataFile);
-    const file = ['.pnp.cjs', '.pnp.js'].map((f) => join(root, f)).find((f) => fs.existsSync(f));
-    const source = file ? fs.readFileSync(file, 'utf8') : '';
+    if (existsSync(dataFile)) return readJson(dataFile) as PnpState;
+    const file = ['.pnp.cjs', '.pnp.js'].map((f) => join(root, f)).find((f) => existsSync(f));
+    const source = file ? readFileSync(file, 'utf8') : '';
     const literal = source.match(
       /const RAW_RUNTIME_STATE =\s*'([\s\S]*?)';\s*\n\s*function \$\$SETUP_STATE/,
     )?.[1];
@@ -190,7 +191,7 @@ export async function scanPnp(
   // package declares as an `optionalDependency`; for any other package they mean an unfinished install.
   const absent: PnpPackage[] = [];
   const optionalNames = new Set(Object.keys(readPackageJson(root)?.optionalDependencies ?? {}));
-  const work = await fs.mkdtemp(join(tmpdir(), 'nlt-pnp-'));
+  const work = await mkdtemp(join(tmpdir(), 'nlt-pnp-'));
   try {
     await mapLimit(
       included.map((pkg, index) => ({ pkg, index })),
@@ -199,7 +200,7 @@ export async function scanPnp(
         const zip = splitZipPath(pkg.dir);
         let scanDir = pkg.dir;
         let toVirtual = (p: string) => p;
-        if (!fs.existsSync(zip ? zip.zip : pkg.dir)) {
+        if (!existsSync(zip ? zip.zip : pkg.dir)) {
           absent.push(pkg); // judged once every package's own manifest is known (see below)
           return;
         }
@@ -213,9 +214,9 @@ export async function scanPnp(
               !name.slice(prefix.length).includes('/'),
           );
           scanDir = join(work, String(index));
-          await fs.ensureDir(scanDir);
+          await mkdir(scanDir, { recursive: true });
           for (const [name, data] of Object.entries(files)) {
-            await fs.writeFile(join(scanDir, name.slice(prefix.length)), data);
+            await writeFile(join(scanDir, name.slice(prefix.length)), data);
           }
           const real = realPath(scanDir);
           toVirtual = (p) =>
@@ -251,7 +252,8 @@ export async function scanPnp(
       },
     );
   } finally {
-    await fs.remove(work);
+    // retried: on Windows a virus scanner can briefly hold a file that was just written
+    await rm(work, { recursive: true, force: true, maxRetries: 3 });
   }
   for (const pkg of absent) {
     if (!optionalNames.has(pkg.name)) {

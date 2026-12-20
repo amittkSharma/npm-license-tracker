@@ -1,11 +1,11 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import fs from 'fs-extra';
 import { findScanGaps, IncompleteScanError, type ScanGap } from './completeness';
 import { completeScan, type ScanDirectory } from './completion';
 import * as exceptions from './exceptions';
 import { FORMATS, type Format, selectFormats } from './formats';
-import { realPath } from './fs-utils';
+import { readJsonOrUndefined, realPath } from './fs-utils';
 import {
   describePackageManager,
   detectPackageManager,
@@ -13,6 +13,7 @@ import {
 } from './package-manager';
 import { scanPnp } from './pnp';
 import { checkLicensePolicy, LicensePolicyError, type PolicyViolation } from './policy';
+import { mapLimit } from './pool';
 import { licenseFileName, type ReportMeta, runFolderName, summarize } from './report-model';
 import type {
   DeclaredDependency,
@@ -95,7 +96,7 @@ type ScanOptions = Pick<
 export function validateClarificationsFile(file: string): void {
   let data: unknown;
   try {
-    data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    data = JSON.parse(readFileSync(file, 'utf8'));
   } catch (err) {
     throw new Error(`Cannot read clarifications file ${file}: ${err}`);
   }
@@ -202,7 +203,7 @@ async function writeFormat(
   meta: ReportMeta,
 ): Promise<void> {
   try {
-    await fs.writeFile(file, format.render(report, meta));
+    await writeFile(file, format.render(report, meta));
   } catch (err) {
     throw new Error(`Unable to generate the ${format.label} file due to ${err}`);
   }
@@ -213,11 +214,11 @@ async function writeFormat(
  * exists), so a taken name gets `-2`, `-3`, ... and no run ever reuses or overwrites another's folder.
  */
 export async function createRunFolder(parent: string, name: string): Promise<string> {
-  await fs.ensureDir(parent);
+  await mkdir(parent, { recursive: true });
   for (let attempt = 1; ; attempt++) {
     const folder = join(parent, attempt === 1 ? name : `${name}-${attempt}`);
     try {
-      await fs.mkdir(folder);
+      await mkdir(folder);
       return folder;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
@@ -266,7 +267,7 @@ export async function writeReports(
   const reportFile = (extension: string) =>
     join(destinationFolder, `${fileOptions.reportName}.${extension}`);
   try {
-    await fs.outputJson(reportFile('json'), report, { spaces: 2 });
+    await writeFile(reportFile('json'), `${JSON.stringify(report, null, 2)}\n`);
   } catch (err) {
     throw new Error(`${exceptions.ErrorInWritingFile(reportFile('json'))} (${err})`);
   }
@@ -299,20 +300,29 @@ export function planLicenseFiles(packages: Record<string, PackageEntry>): {
 
 /** Copies a license file; one inside a Yarn zip archive (`x.zip/node_modules/y/LICENSE`) is read from it. */
 async function copyLicenseFile(src: string, dest: string): Promise<void> {
-  const data = fs.existsSync(src) ? undefined : readVirtualFile(src);
-  if (data) await fs.outputFile(dest, data);
-  else await fs.copy(src, dest);
+  const data = existsSync(src) ? undefined : readVirtualFile(src);
+  if (data) await writeFile(dest, data);
+  else await copyFile(src, dest);
 }
 
-async function copyLicenseFiles(
+/**
+ * License files copied at the same time. A file taken out of a Plug'n'Play zip archive is written with
+ * `writeFile`, which keeps its file open across several steps; starting thousands at once fails with EMFILE
+ * ("too many open files") where the limit is low (macOS defaults to 256 per process).
+ */
+const COPY_CONCURRENCY = 16;
+
+export async function copyLicenseFiles(
   destinationFolder: string,
   files: Record<string, string>,
 ): Promise<void> {
+  const entries = Object.entries(files);
+  if (!entries.length) return; // no empty licenses/ folder
+  const folder = join(destinationFolder, fileOptions.licensesFolderName);
   try {
-    await Promise.all(
-      Object.entries(files).map(([name, src]) =>
-        copyLicenseFile(src, join(destinationFolder, fileOptions.licensesFolderName, name)),
-      ),
+    await mkdir(folder, { recursive: true });
+    await mapLimit(entries, COPY_CONCURRENCY, ([name, src]) =>
+      copyLicenseFile(src, join(folder, name)),
     );
   } catch (err) {
     throw new Error(`Error in copying files: ${err}`);
@@ -389,8 +399,11 @@ export function getDependencies(
 }
 
 export async function readModulePackageJson(path: string): Promise<ProjectInfo> {
-  const packageData = fs.readJsonSync(`${path}/package.json`, { throws: false });
-  if (packageData === null || typeof packageData !== 'object' || Array.isArray(packageData)) {
+  const packageData = readJsonOrUndefined(join(path, 'package.json')) as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  if (typeof packageData !== 'object' || packageData === null || Array.isArray(packageData)) {
     throw new Error(
       `Not able to read the package file: ${path}/package.json (it must hold a JSON object)`,
     );

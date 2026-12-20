@@ -71,12 +71,10 @@
     "commander": "13.1.0",
     "csv-stringify": "6.9.0",
     "fflate": "0.8.3",
-    "fs-extra": "11.4.1",
     "license-checker-rseidelsohn": "4.4.2"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@types/fs-extra": "11.0.4",
     "@types/node": "22.20.4",
     "commit-and-tag-version": "12.7.3",
     "tsx": "4.23.15",

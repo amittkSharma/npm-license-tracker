@@ -1,10 +1,26 @@
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
-import fs from 'fs-extra';
+
+/**
+ * Parses a JSON file; throws when it is missing or invalid. A leading byte order mark (BOM), which some Windows
+ * editors write, is ignored as `JSON.parse` would otherwise reject it.
+ */
+export const readJson = (file: string): unknown =>
+  JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+
+/** {@link readJson}, or undefined when the file is missing or not valid JSON. */
+export const readJsonOrUndefined = (file: string): unknown => {
+  try {
+    return readJson(file);
+  } catch {
+    return undefined;
+  }
+};
 
 /** Real path (symlinks resolved), or the absolute input when it does not exist. */
 export const realPath = (p: string): string => {
   try {
-    return fs.realpathSync(p);
+    return realpathSync(p);
   } catch {
     return resolve(p);
   }
@@ -18,18 +34,16 @@ export const realPath = (p: string): string => {
 export function usesPnpmStore(root: string): boolean {
   const modules = join(root, 'node_modules');
   const linksIntoStore = (entry: string) =>
-    fs.lstatSync(entry).isSymbolicLink() && realPath(entry).includes(`${sep}.pnpm${sep}`);
+    lstatSync(entry).isSymbolicLink() && realPath(entry).includes(`${sep}.pnpm${sep}`);
   try {
-    return fs
-      .readdirSync(modules)
+    return readdirSync(modules)
       .filter((name) => !name.startsWith('.'))
       .slice(0, 50)
       .some((name) => {
         const entry = join(modules, name);
         // scoped packages are symlinks inside a real `@scope` folder
         return name.startsWith('@')
-          ? fs
-              .readdirSync(entry)
+          ? readdirSync(entry)
               .slice(0, 50)
               .some((inner) => linksIntoStore(join(entry, inner)))
           : linksIntoStore(entry);
@@ -52,7 +66,7 @@ export interface PackageJson {
 
 /** The package.json inside `dir`, or undefined when there is none (or it is unreadable). */
 export const readPackageJson = (dir: string): PackageJson | undefined =>
-  fs.readJsonSync(join(dir, 'package.json'), { throws: false }) ?? undefined;
+  (readJsonOrUndefined(join(dir, 'package.json')) as PackageJson | null | undefined) ?? undefined;
 
 /**
  * Finds `name` the way Node resolves it from `fromDir`: `<dir>/node_modules/<name>` for `fromDir` and
