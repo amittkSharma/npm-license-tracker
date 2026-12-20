@@ -1,0 +1,2 @@
+"package name","licenses","download url","license file","publisher","description","programming language","package version","publisher contact information","dependencyType","package manager","package manager version"
+"plain","MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","acme","A package","JavaScript","1.0.0","dev@acme.io","direct","",""

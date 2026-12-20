@@ -1,0 +1,12 @@
+"package name","licenses","download url","license file","publisher","description","programming language","package version","publisher contact information","dependencyType","package manager","package manager version"
+"plain","MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","acme","A package","JavaScript","1.0.0","dev@acme.io","direct","pnpm","9.15.9"
+"quotes","MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","""Quoted"" Inc.","says ""hi"", and ""bye""","JavaScript","1.0.0","dev@acme.io","direct","pnpm","9.15.9"
+"commas","MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","acme","a, b, c,","JavaScript","1.0.0","dev@acme.io","direct","pnpm","9.15.9"
+"lines","MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","acme","first line
+second line
+thirdfourth","JavaScript","1.0.0","dev@acme.io","direct","pnpm","9.15.9"
+"formula","'-MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","'+1 555","'=HYPERLINK(""http://evil"",""click"")","JavaScript","1.0.0","'@evil","direct","pnpm","9.15.9"
+"@scope-pkg","MIT","https://github.com/acme/plain","none","acme","A package","JavaScript","2.0.0","dev@acme.io","transitive","pnpm","9.15.9"
+"unicode","MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","Zoë","ünïcödé 名前 🙂 tab	here","JavaScript","1.0.0","dev@acme.io","direct","pnpm","9.15.9"
+"spaces","MIT","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","acme","  padded  ","JavaScript","1.0.0","dev@acme.io","direct","pnpm","9.15.9"
+"license-expr","(MIT OR Apache-2.0) AND BSD-3-Clause","https://github.com/acme/plain","/p/node_modules/plain/LICENSE","acme","A package","JavaScript","1.0.0","dev@acme.io","direct","pnpm","9.15.9"

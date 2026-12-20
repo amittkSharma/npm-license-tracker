@@ -49,7 +49,7 @@ flowchart LR
     CMD[commander]
     LC[license-checker-rseidelsohn]
     FSX[fs-extra]
-    J2C[json2csv]
+    CSVS[csv-stringify]
     FFL[fflate]
   end
 
@@ -93,7 +93,7 @@ flowchart LR
   MKD --> MDL
   FMT --> MDL
   CORE --> FSX
-  CORE --> J2C
+  CORE --> CSVS
   CORE -- reads --> PJ
   LC -- scans --> NM
   CORE -- writes --> JSON

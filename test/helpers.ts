@@ -57,7 +57,7 @@ export function makeFixture(rootPkg: object = {}): string {
   return root;
 }
 
-/** Minimal RFC 4180 parser (quoted fields, doubled quotes), enough for json2csv output. */
+/** Minimal RFC 4180 parser (quoted fields, doubled quotes), enough for the CSV this tool writes. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
