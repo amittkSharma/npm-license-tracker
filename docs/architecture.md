@@ -238,6 +238,12 @@ Notes on the flow:
 A package with no license file is **not** an error: it is counted in the summary (`License files: 259 copied; 1
 package has none`), its `license file` field reads `none` in every report, and the run still succeeds.
 
+When a package has no `LICENSE`/`LICENCE`/`COPYING` file, the scanner falls back to its README. Most READMEs only
+name the license ("## License: MIT", a link), so in two real projects 60 of 73 and 149 of 176 README "license files"
+held no license text, yet were copied and counted. `licenseFileOf` keeps a README only when it contains the opening
+words of a license text (MIT, BSD, ISC, Apache, the GPL family, MPL or the Unlicense); otherwise the license file is
+`none`. The `licenses` value is not affected.
+
 ## 5. Data model
 
 Types live in `src/types.ts`.

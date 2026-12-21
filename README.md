@@ -219,7 +219,8 @@ package and the time, so nothing is overwritten. Old folders are not deleted. Wi
 used, so the path never changes.
 
 **What do `UNKNOWN`, `*` and "No information found" mean?**
-`UNKNOWN` means the package states no license and ships no license file; check it by hand. A `*` (like `BSD*`)
+`UNKNOWN` means the package states no license and ships no license file; check it by hand. A README counts as the
+license file only when it contains the license text, not when it merely names the license. A `*` (like `BSD*`)
 means the text wasn't a standard license name, so the tool made its best guess. "No information found" means the
 package doesn't provide that detail.
 

@@ -158,6 +158,22 @@ function declaredLocations(root: string, declared: DeclaredDependency[]): Set<st
   return new Set(declared.map((d) => realPath(join(root, 'node_modules', d.name))));
 }
 
+/** The opening words of a license text (not just its name): MIT, BSD, ISC, Apache, GPL family, MPL, Unlicense. */
+const LICENSE_TEXT =
+  /permission is hereby granted|redistribution and use in source and binary forms|permission to use, copy, modify|apache license,? version|gnu (?:affero |lesser |library )?general public license|mozilla public license|this is free and unencumbered software/i;
+
+/**
+ * The scanner falls back to the README when a package has no LICENSE file, so a README that only says
+ * "License: MIT" was copied and counted as a license file. A README counts only if it holds license text.
+ */
+function licenseFileOf(info: LicenseInfo): string | undefined {
+  const file = info.licenseFile;
+  if (!file || file === NO_FILE_FOUND || !/^readme/i.test(basename(file))) return file;
+  const data = existsSync(file) ? readFileSync(file) : readVirtualFile(file);
+  const text = data ? Buffer.from(data).toString('utf8').replace(/\s+/g, ' ') : '';
+  return LICENSE_TEXT.test(text) ? file : NO_FILE_FOUND;
+}
+
 export function getExtendedJson(
   path: string,
   json: LicenseMap,
@@ -176,7 +192,7 @@ export function getExtendedJson(
         'package name': name ? name.replace(/[\\/]/g, '-') : NO_INFO_FOUND,
         licenses: normalizeLicenses(info.licenses),
         'download url': repoName,
-        'license file': info.licenseFile,
+        'license file': licenseFileOf(info),
         publisher:
           provided(info.publisher) ??
           (info.repository ? info.repository.split('/').slice(-2, -1)[0] : undefined) ??
