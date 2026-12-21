@@ -14,7 +14,7 @@ import {
   toList,
   validateClarificationsFile,
 } from '../src/npm-license-tracker';
-import { checkLicensePolicy } from '../src/policy';
+import { checkLicensePolicy, LicensePolicyError } from '../src/policy';
 import {
   licenseFileName,
   licenseLabel,
@@ -205,6 +205,12 @@ test('checkLicensePolicy: failOn is violated by any matching license, case-insen
       ['b:1', 'failOn'],
     ],
   );
+});
+
+test('a violation names the license without the brackets around the whole expression', () => {
+  const [v] = checkLicensePolicy({ 'pako:1': entry('(MIT AND Zlib)') }, { onlyAllow: ['MIT'] });
+  assert.equal(v.licenses, 'MIT AND Zlib');
+  assert.match(new LicensePolicyError([v]).message, /^ {2}pako:1 \(MIT AND Zlib\): /m);
 });
 
 test('checkLicensePolicy: onlyAllow needs at least one allowed license; unknown never passes', () => {

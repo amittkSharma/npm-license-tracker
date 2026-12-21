@@ -1,3 +1,4 @@
+import { licenseLabel } from './report-model';
 import type { PackageEntry } from './types';
 
 interface PolicyRules {
@@ -137,9 +138,9 @@ export function checkLicensePolicy(
   for (const [key, pkg] of Object.entries(packages)) {
     const expr = toExpr(pkg.licenses);
     if (denied.size && leaves(expr).some((id) => denied.has(id))) {
-      violations.push({ package: key, licenses: pkg.licenses, rule: 'failOn' });
+      violations.push({ package: key, licenses: licenseLabel(pkg.licenses), rule: 'failOn' });
     } else if (allowed.size && !satisfied(expr, allowed)) {
-      violations.push({ package: key, licenses: pkg.licenses, rule: 'onlyAllow' });
+      violations.push({ package: key, licenses: licenseLabel(pkg.licenses), rule: 'onlyAllow' });
     }
   }
   return violations;
