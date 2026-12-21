@@ -144,13 +144,17 @@ export function findScanGaps(
     // Packages such as esbuild list their platform binaries ONLY under `optionalDependencies`, so both
     // lists are read. An optional dependency may be absent (the binary for another platform), but when it
     // IS installed (the one for this platform) it belongs in the report like any other package.
+    // A peer dependency is installed by whoever uses the package; when it IS installed it loads at run time
+    // and is reported (as productionPackages does), when nobody installed it that is not a gap.
     const optional = pkg?.optionalDependencies ?? {};
+    const peers = pkg?.peerDependencies ?? {};
     for (const name of new Set([
       ...Object.keys(pkg?.dependencies ?? {}),
       ...Object.keys(optional),
+      ...Object.keys(peers),
     ])) {
       const found = resolveInstalled(dir, name);
-      if (!found && name in optional) continue;
+      if (!found && (name in optional || name in peers)) continue;
       check(found, name, label);
     }
   }

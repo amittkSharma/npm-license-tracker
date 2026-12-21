@@ -374,7 +374,10 @@ anything is written:
    (`devDependencies` are skipped with `production`; an `optionalDependencies` or `peerDependencies` entry may be
    absent), and
 2. every `dependencies` entry of **every scanned package** can be resolved the way Node resolves it (walking up
-   `node_modules`, which also follows pnpm's sibling links), is installed, **and is in the scan result**.
+   `node_modules`, which also follows pnpm's sibling links), is installed, **and is in the scan result**. Its
+   `optionalDependencies` and `peerDependencies` may be absent, but when installed they must be in the result too:
+   a peer loads at run time. (Without this, a run inside a workspace member and a pnpm project missed every package
+   reached only through a peer, `react` among them: 122 of 1,639 packages in a real member run.)
 
 A miss is a `not-installed` or `not-scanned` gap, and `IncompleteScanError` (exit `1`, nothing written) lists
 them. This is layout-independent: it needs no knowledge of pnpm, it simply notices that the closure of the

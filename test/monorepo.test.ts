@@ -192,3 +192,49 @@ test("run from inside a member: hoisted dependencies are direct, the package man
   assert.deepEqual(directOf(report.packages), ['a:1.0.0', 'app-tool:1.0.0', 'lib:1.0.0']);
   assert.equal(report.packageManager?.name, 'npm');
 });
+
+test('run from inside a member: a peer dependency installed at the workspace root is reported', async () => {
+  const root = makeTree(
+    {
+      'package.json': { name: 'mono', version: '1.0.0', workspaces: ['packages/*'] },
+      'packages/app/package.json': pkg('app', { dependencies: { ui: '1.0.0' } }),
+      // ui needs react at run time, but leaves installing it to whoever uses ui
+      'node_modules/ui/package.json': pkg('ui', { peerDependencies: { react: '*', absent: '*' } }),
+      'node_modules/react/package.json': pkg('react', { dependencies: { scheduler: '1.0.0' } }),
+      'node_modules/scheduler/package.json': pkg('scheduler'),
+    },
+    { 'node_modules/app': 'packages/app' },
+  );
+  for (const production of [false, true]) {
+    const report = await reportAt(join(root, 'packages/app'), {
+      production,
+      outputDir: makeTree({}),
+    });
+    // a peer nobody installed (absent) is not an error
+    assert.deepEqual(Object.keys(report.packages).sort(), [
+      'react:1.0.0',
+      'scheduler:1.0.0',
+      'ui:1.0.0',
+    ]);
+  }
+});
+
+test('pnpm: a peer dependency linked next to the package in the store is reported', async () => {
+  const store = (n: string) => `node_modules/.pnpm/${n}@1.0.0/node_modules/${n}`;
+  const root = makeTree(
+    {
+      'package.json': { name: 'app', version: '1.0.0', dependencies: { ui: '1.0.0' } },
+      [`${store('ui')}/package.json`]: pkg('ui', { peerDependencies: { react: '*' } }),
+      [`${store('react')}/package.json`]: pkg('react'),
+    },
+    {
+      'node_modules/ui': store('ui'),
+      'node_modules/.pnpm/ui@1.0.0/node_modules/react': store('react'),
+    },
+  );
+  writeFileSync(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n");
+  for (const production of [false, true]) {
+    const report = await reportAt(root, { production, outputDir: makeTree({}) });
+    assert.deepEqual(Object.keys(report.packages).sort(), ['react:1.0.0', 'ui:1.0.0']);
+  }
+});
