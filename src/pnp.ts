@@ -155,8 +155,12 @@ export async function scanPnp(
     readPnpState(root),
     root,
   );
+  // direct: declared by the project or by a workspace member (members are the project's own code)
   const direct = new Set(
-    declared.map((d) => rootDependencies.get(d.name)).filter((k): k is string => !!k),
+    [
+      ...declared.map((d) => rootDependencies.get(d.name)),
+      ...workspaces.flatMap(({ edges }) => [...edges.values()]),
+    ].filter((k): k is string => !!k),
   );
   // production: start from what the project and every workspace member need to run (not their devDependencies)
   const memberStarts = workspaces.flatMap(({ dir, edges }) => {

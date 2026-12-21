@@ -200,7 +200,8 @@ Every package gets the same ten fields in every format:
 ```
 
 - **direct** means your own `package.json` asks for it (in `dependencies`, `devDependencies`, `optionalDependencies` or
-  `peerDependencies`). **transitive** means it came in through another package.
+  `peerDependencies`); in a monorepo, the `package.json` of any workspace member counts too. **transitive** means it
+  came in through another package.
 - The package manager and its version are stored next to the packages (in the CSV, as two extra columns).
 - The HTML report can search, filter and sort, and clicking a license file opens it in a side panel. Keep
   `npm_licenses.html` next to its `licenses/` folder so the panel can find the files. With `--ci` or
@@ -247,7 +248,8 @@ npx npm-license-tracker --path . --clarificationsFile clarifications.json
 **Does it work in a monorepo?** Yes. Run it in the workspace root (where the main `node_modules`, or `.pnp.cjs`, lives).
 The workspace members (from `workspaces` in package.json, or `pnpm-workspace.yaml`) are your own code, so they are not
 listed, but their dependencies are. `--production` follows the `dependencies` of the root **and of every member**, so a
-root that only holds tooling still reports what the members ship. Running it from inside a single member is not tested.
+root that only holds tooling still reports what the members ship. You can also run it inside one member to report just
+that member; the package manager is then read from the workspace root. (With Yarn Plug'n'Play, run it in the root.)
 
 **Which systems is it tested on?** macOS, with Node 20 and 22. Linux and Windows should work, because the code uses
 Node's own path handling, but they haven't been tested yet.

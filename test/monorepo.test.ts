@@ -156,3 +156,39 @@ test("pnpm monorepo --production: a member's dependencies, linked in its own nod
   assert.deepEqual(await keys({ production: true }), ['a:1.0.0', 'b:1.0.0']);
   assert.deepEqual(await keys({}), ['a:1.0.0', 'app-tool:1.0.0', 'b:1.0.0', 'tool:1.0.0']);
 });
+
+const reportAt = async (path: string, options: object = {}) => {
+  const { outputFolder } = await run({ path, ...options });
+  return JSON.parse(readFileSync(join(outputFolder, 'npm_licenses.json'), 'utf8')).license;
+};
+const directOf = (packages: Record<string, { dependencyType: string }>) =>
+  Object.keys(packages)
+    .filter((k) => packages[k].dependencyType === 'direct')
+    .sort();
+
+test('monorepo: what the root or any workspace member declares is direct', async () => {
+  const report = await reportAt(makeMonorepo(), { outputDir: makeTree({}) });
+  // b is declared by the member lib, d by the template member; c only by the package a; e by no member
+  assert.deepEqual(directOf(report.packages), [
+    'a:1.0.0',
+    'app-tool:1.0.0',
+    'b:1.0.0',
+    'd:1.0.0',
+    'tool:1.0.0',
+  ]);
+});
+
+test("run from inside a member: hoisted dependencies are direct, the package manager is the workspace root's", async () => {
+  const root = makeMonorepo();
+  writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3 }));
+  const report = await reportAt(join(root, 'packages/app'), { outputDir: makeTree({}) });
+  assert.deepEqual(Object.keys(report.packages).sort(), [
+    'a:1.0.0',
+    'app-tool:1.0.0',
+    'b:1.0.0',
+    'c:1.0.0',
+    'lib:1.0.0',
+  ]);
+  assert.deepEqual(directOf(report.packages), ['a:1.0.0', 'app-tool:1.0.0', 'lib:1.0.0']);
+  assert.equal(report.packageManager?.name, 'npm');
+});

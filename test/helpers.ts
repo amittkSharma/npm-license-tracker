@@ -285,6 +285,7 @@ const rootManifest = (project: FakeProject, all: FakePackage[]) => ({
   devDependencies: Object.fromEntries(
     (project.dev ?? []).map((n) => [n, versionOf(all.find((x) => x.name === n) as FakePackage)]),
   ),
+  ...(project.workspaces && { workspaces: ['packages/*'] }),
 });
 
 /** pnpm 9, default layout: packages live in node_modules/.pnpm/<id>/node_modules/<name>, linked by symlinks. */

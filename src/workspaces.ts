@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { readJsonOrUndefined, realPath } from './fs-utils';
 
 /** The `workspaces` of package.json (npm, Yarn) or the `packages` of pnpm-workspace.yaml. */
@@ -99,4 +99,14 @@ export function findWorkspaceMembers(root: string): string[] {
     .map(realPath)
     .filter((d) => d !== rootReal && !excluded.has(d));
   return [...new Set(members)].sort();
+}
+
+/** The workspace root that has `dir` as a member (the nearest one up the tree), or undefined. */
+export function findWorkspaceRoot(dir: string): string | undefined {
+  const own = realPath(dir);
+  for (let parent = dirname(own); ; parent = dirname(parent)) {
+    if (workspacePatterns(parent).length && findWorkspaceMembers(parent).includes(own))
+      return parent;
+    if (dirname(parent) === parent) return undefined;
+  }
 }

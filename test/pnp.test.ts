@@ -332,6 +332,16 @@ test("Plug'n'Play monorepo: --production follows each workspace member's depende
     'jest:1.0.0',
     'lodash:1.0.0',
   ]);
+  // members are the project's own code: what they declare is direct, devDependencies too
+  const directOnes = Object.keys(all.packages).filter(
+    (k) => all.packages[k].dependencyType === 'direct',
+  );
+  assert.deepEqual(directOnes.sort(), ['express:1.0.0', 'jest:1.0.0', 'lodash:1.0.0']);
   const prod = await reportOf(root, { production: true });
   assert.deepEqual(keys(prod.packages), ['body:1.0.0', 'express:1.0.0', 'lodash:1.0.0']); // jest is a devDependency of a member
+  // the install belongs to the workspace root: from inside a member there is no .pnp.cjs to read
+  await assert.rejects(
+    run({ path: join(root, 'packages', 'api') }),
+    /is a workspace member of a Yarn Plug'n'Play project: run the tool in the workspace root/,
+  );
 });

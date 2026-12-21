@@ -11,7 +11,7 @@ import {
 import { completeScan, type ScanDirectory } from './completion';
 import * as exceptions from './exceptions';
 import { FORMATS, type Format, selectFormats } from './formats';
-import { readJsonOrUndefined, realPath } from './fs-utils';
+import { readJsonOrUndefined, realPath, resolveInstalled } from './fs-utils';
 import {
   describePackageManager,
   detectPackageManager,
@@ -31,7 +31,7 @@ import type {
   RunOptions,
   RunResult,
 } from './types';
-import { findWorkspaceMembers } from './workspaces';
+import { findWorkspaceMembers, findWorkspaceRoot } from './workspaces';
 import { readVirtualFile } from './zip-fs';
 
 const NO_INFO_FOUND = 'No information found';
@@ -150,12 +150,18 @@ export async function findLicenses(path: string, scan: ScanOptions = {}): Promis
 }
 
 /**
- * Locations of the project's own declared dependencies. A package is "direct" when it is the
- * one installed at `<project>/node_modules/<declared name>`, whatever version range was declared
- * (`^`, `~`, `>=`, tags, aliases...). Symlinked installs (pnpm, npm link) are compared by real path.
+ * Locations of the dependencies the project and its workspace members declare. A package is "direct" when it
+ * is the one Node loads for a declared name from there (walking up `node_modules`, so hoisted packages count),
+ * whatever version range was declared (`^`, `~`, `>=`, tags, aliases...). Compared by real path (pnpm, links).
  */
-function declaredLocations(root: string, declared: DeclaredDependency[]): Set<string> {
-  return new Set(declared.map((d) => realPath(join(root, 'node_modules', d.name))));
+function declaredLocations(projects: Manifest[]): Set<string> {
+  return new Set(
+    projects.flatMap((p) =>
+      p.declared.map((d) =>
+        realPath(resolveInstalled(p.dir, d.name)?.dir ?? join(p.dir, 'node_modules', d.name)),
+      ),
+    ),
+  );
 }
 
 /** The opening words of a license text (not just its name): MIT, BSD, ISC, Apache, GPL family, MPL, Unlicense. */
@@ -180,8 +186,12 @@ export function getExtendedJson(
   declared: DeclaredDependency[],
   rootKey?: string,
   packageManager?: PackageManagerInfo,
+  members: Manifest[] = [],
 ): LicenseReport {
-  const directLocations = declaredLocations(path, declared);
+  const directLocations = declaredLocations([
+    { dir: path, label: 'package.json', declared },
+    ...members,
+  ]);
   const entries = Object.keys(json)
     .filter((key) => key !== rootKey)
     .map((key): PackageEntry => {
@@ -479,8 +489,20 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
     findLicenses(dir, { ...parameter, production: false });
   let result: LicenseMap;
   let gaps: ScanGap[];
-  const packageManager = detectPackageManager(path);
+  // run from inside a workspace member, the install (lockfile, node_modules, .pnp.cjs) is the workspace root's
+  const workspaceRoot = findWorkspaceRoot(path);
+  const packageManager = detectPackageManager(workspaceRoot ?? path);
+  if (workspaceRoot && packageManager.layout === 'pnp') {
+    throw new Error(
+      `${path} is a workspace member of a Yarn Plug'n'Play project: run the tool in the workspace root, ${workspaceRoot}`,
+    );
+  }
   const memberDirs = findWorkspaceMembers(path);
+  const members: Manifest[] = memberDirs.map((dir) => ({
+    dir,
+    label: `${relative(realPath(path), dir).split(sep).join('/')}/package.json`,
+    declared: declaredIn(dir),
+  }));
   if (packageManager.layout === 'pnp') {
     // Yarn Plug'n'Play has no node_modules: the packages are listed in .pnp.cjs and live in zip archives
     ({ result, gaps } = await scanPnp(path, declared, scanOptions, scanDirectory));
@@ -488,11 +510,6 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
     // The scanner reads node_modules; a layout it only partly reads (pnpm's symlinked store) is completed.
     // Its own production mode starts from the root package.json alone, which in a monorepo declares only
     // tooling, so the whole tree is read and production is worked out here, from the root and every member.
-    const members: Manifest[] = memberDirs.map((dir) => ({
-      dir,
-      label: `${relative(realPath(path), dir).split(sep).join('/')}/package.json`,
-      declared: declaredIn(dir),
-    }));
     const options = { ...scanOptions, members };
     const scanned = await findLicenses(path, { ...parameter, production: false });
     const complete = await completeScan(path, declared, scanned, options, scanDirectory);
@@ -514,7 +531,7 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
     if (!parameter.allowIncomplete) throw new IncompleteScanError(gaps);
     console.warn(`Warning: ${new IncompleteScanError(gaps).message}`);
   }
-  const report = getExtendedJson(path, result, declared, rootKey, packageManager);
+  const report = getExtendedJson(path, result, declared, rootKey, packageManager, members);
   // evaluated up front (the JUnit/HTML reports show it) but thrown last, so reports are always written
   const rules = { failOn: toList(parameter.failOn), onlyAllow: toList(parameter.onlyAllow) };
   const violations = checkLicensePolicy(report.license.packages, rules);

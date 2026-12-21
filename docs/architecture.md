@@ -324,7 +324,7 @@ classDiagram
 | `publisher`                      | `author.name`, else repository owner (second-to-last URL segment), else `No information found` |
 | `publisher contact information`  | `author.email`, else download url                                                    |
 | `description`, `package version` | package value, else `No information found`                                           |
-| `dependencyType`                 | `direct` if the package is installed at the location of a declared dependency (`<project>/node_modules/<declared name>`, compared by real path), else `transitive` |
+| `dependencyType`                 | `direct` if the package is the one Node loads for a name the project or a workspace member declares (compared by real path), else `transitive` |
 | (excluded)                       | the scanned project itself (`rootKey`)                                               |
 
 `license-checker-rseidelsohn` marks missing values with `<<Default …>>` placeholders; the `provided()` helper treats
@@ -333,9 +333,10 @@ custom format so the real `author` data is not overwritten by a placeholder.
 
 ### Direct vs transitive
 
-A package is *direct* when it is the one installed at `<project>/node_modules/<name>` for a name listed
-in `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies`; everything else (including a second, nested version of a declared
-package) is *transitive*. Deciding by install location, not by comparing version strings, means every range
+A package is *direct* when it is the one Node loads for a name listed in `dependencies`, `devDependencies`,
+`optionalDependencies` or `peerDependencies` of the project **or of one of its workspace members**: found from that
+`package.json`'s folder by walking up `node_modules`, so a dependency hoisted to the workspace root still counts when the
+tool runs inside a member. Everything else (including a second, nested version of a declared package) is *transitive*. Deciding by install location, not by comparing version strings, means every range
 style works (`^`, `~`, `>=`, `latest`, exact), npm aliases (`"x": "npm:y@1"`) are handled, and a symlinked
 install (such as `npm link`) resolves through its real path. (This is only the *classification*; whether a pnpm
 layout can be *scanned* at all is a separate matter, see [Scan completeness](#scan-completeness).)
@@ -396,6 +397,10 @@ non-dev dependencies of the root and of every member, then follow `dependencies`
 `.pnp.cjs`. Checked on a 47-member Yarn monorepo: 1,395 packages, identical to an independent closure built from
 `.yarn-state.yml`; on a single project the result is unchanged (548).
 
+Run inside a member, `findWorkspaceRoot` finds the workspace root that lists it, and the package manager is detected
+there (the member has no lockfile of its own). Plug'n'Play keeps one `.pnp.cjs` at the root, so a run inside a member
+of such a project stops with a message to run it in the root.
+
 **Identity, not location.** The scanner keys results by `name@version`, so several copies of one version
 installed in different places (nested `node_modules`) are *one* entry with one path. The check therefore compares
 `name@version`; comparing directories raised false alarms on every real tree tested (this repo, a 584-package
@@ -445,8 +450,8 @@ lists every package with its location and dependencies:
   reference (`workspace:`, `link:`, `portal:` are the project's own code). A virtual instance with no real package is
   reported, not dropped.
 - **Reachability.** Without `--production` every registry package is included; with it, only those reachable from the
-  project's `dependencies`. The `direct` flag comes from the project's declared names (so it also works through
-  virtual instances); the scan result carries it as `LicenseInfo.direct`.
+  project's and every workspace member's `dependencies`. The `direct` flag comes from the names the project and its
+  members declare (so it also works through virtual instances); the scan result carries it as `LicenseInfo.direct`.
 - **Reading a package.** A package in a zip (`fflate`, which decompresses only the requested entries) has its
   top-level files (`package.json`, `LICENSE`, ...) extracted to a temporary folder, scanned by the **same** scanner
   as everything else (so license detection is identical), and the folder is removed afterwards. Deeper files are not
@@ -692,7 +697,7 @@ Documented honestly so they are decisions, not surprises:
   `@scope-pkg` would collide in the report key (the later entry wins). Not seen in practice.
 - **Run folders accumulate.** Every run adds one; nothing prunes them. On a persistent CI agent, clean the
   workspace (or the folder) between runs, otherwise a `**/npm_licenses.junit.xml` pattern matches the old runs too.
-- **Package-manager coverage.** Supported and checked: npm, Yarn classic, Yarn Berry (node-modules linker and Plug'n'Play) and pnpm (default and hoisted). Not tested: Bun, Yarn's `pnpm` linker, a monorepo scanned from a member folder (run the tool at the workspace root, where `.pnp.cjs` or the root `node_modules` is), and patched or `link:` dependencies beyond the cases covered. Plug'n'Play needs its archives in the Yarn cache (run `yarn install` first). **Exact package-manager versions are only reported when recorded**: for npm, Yarn classic and Yarn Berry that means the `packageManager` field (or Yarn's `yarnPath`), otherwise a lockfile-derived hint.
+- **Package-manager coverage.** Supported and checked: npm, Yarn classic, Yarn Berry (node-modules linker and Plug'n'Play) and pnpm (default and hoisted). Not tested: Bun, Yarn's `pnpm` linker, and patched or `link:` dependencies beyond the cases covered. Plug'n'Play needs its archives in the Yarn cache (run `yarn install` first). **Exact package-manager versions are only reported when recorded**: for npm, Yarn classic and Yarn Berry that means the `packageManager` field (or Yarn's `yarnPath`), otherwise a lockfile-derived hint.
 - **A lockfile is not a substitute data source.** In this repo's `package-lock.json` only 130 of 358 entries carry a `license`, and none carry a description, repository or author; it also lists platform packages that were never installed. It can answer *which* packages and versions are expected (useful to cross-check completeness), not *what their licenses are*.
 - **Accuracy depends on `license-checker-rseidelsohn`** for license detection. It is pinned to 4.4.2 (Node 18+); the 5.x line needs Node 24. It is maintained by one person, so keep an eye on its releases.
 - **Clarification `checksum` fields are rejected.** The scanner terminates the whole process on a checksum mismatch, which a library must not do, so the field is refused up front.
