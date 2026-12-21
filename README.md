@@ -4,133 +4,134 @@
 [![npm downloads](https://img.shields.io/npm/dm/npm-license-tracker.svg)](https://www.npmjs.com/package/npm-license-tracker)
 [![license](https://img.shields.io/npm/l/npm-license-tracker.svg)](LICENSE)
 
-**See every license in your dependency tree with one command.**
+A license report for every package your project installs, from one command.
 
-Point it at a project and it writes a report (JSON, CSV, HTML, Markdown or JUnit) plus a copy of every license
-file. It works with **npm, Yarn and pnpm**, runs offline, and never changes your project.
+npm-license-tracker reads your installed dependencies and writes the result as JSON, plus CSV, HTML, Markdown or
+JUnit if you ask for them. It copies each package's license file next to the report, so you keep the evidence and
+not just a list of names. In a build pipeline it can fail the build on a license you don't accept.
 
-> **Upgrading from 3.x?** Read the [migration guide](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/migration-3-to-4.md) first. Some report details and file locations changed.
+It works with npm, Yarn (classic and Berry, including Plug'n'Play) and pnpm, and with monorepos. It runs offline and
+never modifies your project.
+
+![The HTML report: totals, a breakdown by license, and a searchable table of every package](https://raw.githubusercontent.com/amittkSharma/npm-license-tracker/master/docs/images/html-report.png)
+
+> Upgrading from 3.x? Some file locations and report details changed in 4.0. The
+> [migration guide](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/migration-3-to-4.md)
+> lists them.
+
+## Contents
+
+- [Quick start](#quick-start)
+- [In a build pipeline](#in-a-build-pipeline)
+- [Everyday tasks](#everyday-tasks)
+- [Options](#options)
+- [Package managers and monorepos](#package-managers-and-monorepos)
+- [Reading the report](#reading-the-report)
+- [Using it from code](#using-it-from-code)
+- [Questions](#questions)
 
 ## Quick start
 
-Install your dependencies as usual, then run this in your project folder:
+Install your dependencies the usual way (`npm ci`, `yarn install`, `pnpm install`), then run this in the project
+folder:
 
 ```sh
 npx npm-license-tracker --path . --format all
 ```
 
-You will see something like this:
+Here is the output for a small web shop project:
 
-```
-Output folder: /your/project/npm_licenses/my-app_2026-10-02_09-30-00
+```text
+Paths to traverse:- .
+Output folder: /home/me/demo-shop/npm_licenses/demo-shop_2026-12-21_13-44-47
 Wrote: json, csv, html, junit, markdown
-License files: 259 copied; 1 package has none
-Packages: 260 (12 direct, 248 transitive), installed with npm 7 or newer
-Licenses: MIT 186, ISC 49, Apache-2.0 5, BlueOak-1.0.0 4, BSD-2-Clause 4, MIT OR Apache-2.0 3, MIT OR CC0-1.0 3, BSD-3-Clause 2, 4 more
+License files: 188 copied; 3 packages have none
+Packages: 191 (10 direct, 181 transitive), installed with npm 7 or newer
+Licenses: MIT 156, Apache-2.0 14, ISC 9, BSD-2-Clause 6, BSD-3-Clause 2, CC-BY-4.0 1, MIT AND Zlib 1, MIT OR GPL-3.0-or-later 1, 1 more
 Policy: not checked (no --failOn or --onlyAllow rule)
 ```
 
-The output is plain text (no colours), so it reads the same in a terminal and in a build log.
+Every run gets its own folder, so earlier results are never overwritten:
 
-Open `npm_licenses.html` in your browser. That's it.
-
-```
+```text
 npm_licenses/
-└── my-app_2026-10-02_09-30-00/      one new folder for every run
-    ├── npm_licenses.json            the full report
-    ├── npm_licenses.html            searchable, sortable, with a license viewer
-    ├── npm_licenses.md              paste into a wiki or pull request
-    ├── npm_licenses.csv             open in Excel
-    ├── npm_licenses.junit.xml       for CI test results (Azure DevOps and others)
-    └── licenses/                    a copy of each package's license file
+└── demo-shop_2026-12-21_13-44-47/
+    ├── npm_licenses.json        the full report
+    ├── npm_licenses.html        search, filter and sort; opens license files in a side panel
+    ├── npm_licenses.md          for a wiki page or a pull request
+    ├── npm_licenses.csv         for Excel
+    ├── npm_licenses.junit.xml   for the test results view of your CI
+    └── licenses/                one copy of each package's license file
 ```
 
-## What can I do with it?
+Open `npm_licenses.html` in a browser to look around. Add `npm_licenses/` to your `.gitignore`.
 
-- **Audit:** list every license, find the odd ones (`UNKNOWN`, copyleft) and hand legal an HTML or Excel file.
-- **Guard your build:** fail CI when a dependency uses a license you don't allow.
-- **Keep evidence:** every run is saved in its own folder, together with the license files themselves.
-
-## Install
-
-Use it without installing:
-
-```sh
-npx npm-license-tracker --path .
-```
-
-Or install it once:
+You need Node.js 20 or newer. To install the command instead of using `npx`:
 
 ```sh
 npm install -g npm-license-tracker
 npm-tracker --path .
 ```
 
-You need Node.js 20 or newer. Your project's dependencies must already be installed (`npm ci`, `yarn install` or
-`pnpm install`). If they are not, you get a clear error, never an empty report that looks fine.
+## In a build pipeline
 
-## Recipes
+Two options do most of the work in CI:
 
-**Only what ships to production** (skip devDependencies):
-
-```sh
-npx npm-license-tracker --path . --production --format html,markdown
-```
-
-**Fail the build on licenses you don't want:**
+- `--onlyAllow` or `--failOn` turns the report into a check. The build fails (exit code 1) when a package's
+  license isn't on your list, or is on your block list. The reports are written first, so you can still see why.
+- `--ci` writes the reports straight into `npm_licenses/` (or `--outputDir`) instead of a new dated folder, so their
+  path is the same on every run, and it skips the license file copies. Each run replaces the previous reports; any
+  other files in that folder are left alone.
 
 ```sh
-npx npm-license-tracker --path . --production --failOn "GPL-3.0;AGPL-3.0"
+npx npm-license-tracker --path . --ci --production --format junit,html \
+  --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0"
 ```
 
-**Allow only an approved list** (anything else fails):
+When a package breaks the rule, the output ends like this, and the same list is shown at the top of the HTML report:
 
-```sh
-npx npm-license-tracker --path . --production --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0"
+```text
+Policy: failed, 2 packages
+Error: License policy violated by 2 package(s):
+  caniuse-lite:1.0.30001835 (CC-BY-4.0): not allowed by the onlyAllow list
+  pako:1.0.11 (MIT AND Zlib): not allowed by the onlyAllow list
 ```
 
-The report is always written first, so a failing check still leaves the files to look at.
+![The HTML report of a failed policy check, listing the two packages that broke the rule](https://raw.githubusercontent.com/amittkSharma/npm-license-tracker/master/docs/images/policy-failure.png)
 
-**Keep results out of the project** (read-only checkouts, tidy repos):
+License expressions are evaluated properly. `MIT OR GPL-3.0` passes `--onlyAllow MIT`, because `OR` means you may
+choose. `MIT AND Zlib` does not, because both licenses apply. `--failOn` is stricter: a blocked license anywhere in
+the expression fails the check.
 
-```sh
-npx npm-license-tracker --path . --outputDir ../license-results --format all
-```
+Run twice on an unchanged project, the tool writes the same JSON, byte for byte, so a diff of that file shows only
+real changes.
 
-**In a build pipeline** (`--ci`): the reports go straight into `npm_licenses/` (or `--outputDir`), so their path is
-the same on every run, and no license files are copied:
-
-```sh
-npx npm-license-tracker --path . --ci --production --format junit,html --onlyAllow "MIT;ISC;Apache-2.0"
-# always: npm_licenses/npm_licenses.json, npm_licenses/npm_licenses.junit.xml, npm_licenses/npm_licenses.html
-```
-
-Each `--ci` run replaces the reports of the previous one (only `npm_licenses.*` files; anything else in the folder is
-left alone). In the HTML report, the license file column then shows each file's name, marked "not copied", and its
-full path can still be copied. To keep the license texts as evidence, leave out `--ci`.
-
-**GitHub Actions:**
+### GitHub Actions
 
 ```yaml
-- run: npx npm-license-tracker --path . --production --format html,markdown
+- run: npm ci
+- run: npx npm-license-tracker --path . --ci --production --format html,markdown --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0"
 - uses: actions/upload-artifact@v4
+  if: always()
   with:
     name: license-report
     path: npm_licenses
 ```
 
-**Azure DevOps** (the JUnit file shows up in the Tests tab):
+### Azure DevOps
+
+The JUnit file puts every package in the Tests tab, with the rule breakers as failed tests.
 
 ```yaml
 steps:
-  - script: npx npm-license-tracker --path "$(Build.SourcesDirectory)" --production --format html,junit --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0"
+  - script: npx npm-license-tracker --path "$(Build.SourcesDirectory)" --ci --production --format html,junit --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0"
     displayName: License audit
 
   - task: PublishTestResults@2
     condition: succeededOrFailed()
     inputs:
       testResultsFormat: JUnit
-      testResultsFiles: "**/npm_licenses.junit.xml"
+      testResultsFiles: npm_licenses/npm_licenses.junit.xml
       testRunTitle: License audit
 
   - task: PublishPipelineArtifact@1
@@ -140,105 +141,42 @@ steps:
       artifact: license-report
 ```
 
-Use `succeededOrFailed()` on the publishing steps: when the policy fails, the first step exits with `1`, and you
-still want the report. Publish the whole `npm_licenses` folder, because the HTML report reads the `licenses/` folder
-next to it. With `--ci`, the JUnit file is always at `npm_licenses/npm_licenses.junit.xml`, so no `**/` pattern is
-needed.
+Keep `succeededOrFailed()` on the publishing steps. When the check fails, the first step exits with 1, and that is
+exactly when you want the report.
 
-## Options
+If you need the license texts as evidence, for an audit or a product release, leave out `--ci` and publish the whole
+run folder: the HTML report reads the `licenses/` folder next to it.
 
-| Option                                               | What it does                                                                                                  |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--path <folder>`                                    | The project to scan (the folder with `package.json`). **Required.**                                           |
-| `--format <list>`                                    | Reports to write besides the JSON: `csv`, `html`, `junit`, `markdown`, or `all`. Example: `--format html,csv` |
-| `--outputDir <folder>`                               | Where to put the results. Default: `npm_licenses` inside the project.                                         |
-| `--ci`                                               | For build pipelines: write the reports straight into the output folder (same path every run) and copy no license files. |
-| `--noLicenseFiles`                                   | Do not copy the license files into `licenses/`. The reports are unchanged.                                    |
-| `--production`                                       | Skip devDependencies and anything only they need. Installed peer dependencies are kept: they load at run time. |
-| `--failOn <list>`                                    | Exit `1` if a package has one of these licenses, e.g. `"GPL-3.0;AGPL-3.0"`.                                   |
-| `--onlyAllow <list>`                                 | Exit `1` unless every package's license is covered by this list.                                              |
-| `--excludePrivatePackages`                           | Leave out packages marked `"private": true`.                                                                  |
-| `--excludePackages <list>`                           | Leave out packages by full name: `name`, `name@major` or `name@version`, separated by `;`.                    |
-| `--clarificationsFile <file>`                        | Tell the tool a license it can't detect (see below).                                                          |
-| `--allowIncomplete`                                  | Write the report even if some dependencies could not be read.                                                 |
-| `--isExcel`, `--isHtml`, `--isJunit`, `--isMarkdown` | Older spellings of `--format csv`, `html`, `junit` and `markdown`. They still work.                           |
+## Everyday tasks
 
-## Works with your package manager
+Only what ships to production (no devDependencies, and nothing that only they pull in):
 
-| Package manager                                         | Supported  |
-| ------------------------------------------------------- | ---------- |
-| npm                                                     | Yes        |
-| Yarn classic (1.x)                                      | Yes        |
-| Yarn 2 and newer (Berry), `node_modules` or Plug'n'Play | Yes        |
-| pnpm, default or `hoisted`                              | Yes        |
-| Bun                                                     | Not tested |
-
-You don't need to change any setting. The tool works out how your dependencies were installed by reading files
-(it never runs a package manager), and every report says which package manager and version it found.
-
-If your project declares `"packageManager": "pnpm@9.15.9"` in `package.json`, that exact version is shown.
-pnpm also records its own version. For npm and Yarn without that field you see a hint such as `Yarn 4.x (Berry)`
-instead of an exact version, because they don't record one.
-
-## What's in the report?
-
-Every package gets the same ten fields in every format:
-
-```json
-"lodash:4.17.21": {
-  "package name": "lodash",
-  "licenses": "MIT",
-  "download url": "https://github.com/lodash/lodash",
-  "license file": "/your/project/node_modules/lodash/LICENSE",
-  "publisher": "John-David Dalton",
-  "description": "Lodash modular utilities.",
-  "programming language": "JavaScript",
-  "package version": "4.17.21",
-  "publisher contact information": "john.david.dalton@gmail.com",
-  "dependencyType": "direct"
-}
+```sh
+npx npm-license-tracker --path . --production --format html,markdown
 ```
 
-- **direct** means your own `package.json` asks for it (in `dependencies`, `devDependencies`, `optionalDependencies` or
-  `peerDependencies`); in a monorepo, the `package.json` of any workspace member counts too. **transitive** means it
-  came in through another package.
-- The package manager and its version are stored next to the packages (in the CSV, as two extra columns).
-- The HTML report can search, filter and sort, and clicking a license file opens it in a side panel. Keep
-  `npm_licenses.html` next to its `licenses/` folder so the panel can find the files. With `--ci` or
-  `--noLicenseFiles` there are no copies, so the file name is shown as plain text marked "not copied".
+Keep the results outside the project, for example in a read-only checkout:
 
-## Questions
+```sh
+npx npm-license-tracker --path . --outputDir ../license-results --format all
+```
 
-**Does it change my project?** No. It only reads files, and writes its results to one new folder (default
-`npm_licenses` inside the project, or wherever `--outputDir` says). Add `npm_licenses/` to your `.gitignore`.
-With `--ci` it writes into that folder directly and replaces only its own `npm_licenses.*` report files.
+Reports only, without copying the license files:
 
-**Does it need internet?** No. The HTML report doesn't load anything from the web either.
+```sh
+npx npm-license-tracker --path . --noLicenseFiles --format csv
+```
 
-**Where are my results?** The tool prints `Output folder: ...`. Every run creates a **new** folder named after the
-package and the time, so nothing is overwritten. Old folders are not deleted. With `--ci` the output folder itself is
-used, so the path never changes.
+Leave out your own internal packages:
 
-**What do `UNKNOWN`, `*` and "No information found" mean?**
-`UNKNOWN` means the package states no license and ships no license file; check it by hand. A README counts as the
-license file only when it contains the license text, not when it merely names the license. A `*` (like `BSD*`)
-means the text wasn't a standard license name, so the tool made its best guess. A guess names only the license text it
-recognised: a LICENSE that offers "MIT or Apache-2.0" with a package.json saying `APACHEv2` comes out as `MIT*`. A policy
-counts a guess like the license it names (`MIT*` passes `--onlyAllow MIT`), and the summary lists such packages under
-"Check by hand". Fix a wrong guess with a clarifications file. "No information found" means the package doesn't provide
-that detail.
+```sh
+npx npm-license-tracker --path . --excludePrivatePackages --excludePackages "my-internal-lib;legacy-tool@2"
+```
 
-**Why did it exit with code 1?** One of three reasons, and the message says which:
-(1) your `--failOn` / `--onlyAllow` rule matched (the report is still written, so you can look at it), (2) the scan is
-incomplete because a dependency isn't installed or can't be read (nothing is written, so you never get a report that
-quietly leaves packages out), or (3) something failed, such as a bad path, an unwritable folder or a broken
-`package.json`.
+`--excludePackages` takes full names, optionally with a major version (`lodash@4`) or an exact one
+(`react@18.2.0`). It doesn't match scopes: `@types` won't exclude every `@types/*` package.
 
-**How does `--onlyAllow` treat licenses like `MIT OR Apache-2.0`?** As SPDX expressions. `OR` is a choice, so one
-allowed side is enough. `AND` means both apply, so both must be allowed. `--failOn` is stricter: if a banned license
-appears anywhere in the expression, it fails.
-
-**How do I fix an `UNKNOWN` license?** Check the package yourself, then tell the tool with a clarifications file:
+State a license the tool can't work out (see [UNKNOWN and guessed licenses](#unknown-and-guessed-licenses)):
 
 ```json
 { "some-package@1.2.3": { "licenses": "MIT" } }
@@ -248,30 +186,104 @@ appears anywhere in the expression, it fails.
 npx npm-license-tracker --path . --clarificationsFile clarifications.json
 ```
 
-**Does it work in a monorepo?** Yes. Run it in the workspace root (where the main `node_modules`, or `.pnp.cjs`, lives).
-The workspace members (from `workspaces` in package.json, or `pnpm-workspace.yaml`) are your own code, so they are not
-listed, but their dependencies are. `--production` follows the `dependencies` of the root **and of every member**, so a
-root that only holds tooling still reports what the members ship. You can also run it inside one member to report just
-that member; the package manager is then read from the workspace root. (With Yarn Plug'n'Play, run it in the root.)
+## Options
 
-**Which systems is it tested on?** macOS, with Node 20 and 22. Linux and Windows should work, because the code uses
-Node's own path handling, but they haven't been tested yet.
+| Option                          | What it does                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--path <folder>`               | The project to scan, the folder with `package.json`. Required.                                                      |
+| `--format <list>`               | Reports to write besides the JSON: `csv`, `html`, `junit`, `markdown`, or `all`. Example: `--format html,csv`.     |
+| `--outputDir <folder>`          | Where the results go. Default: `npm_licenses` inside the project.                                                   |
+| `--ci`                          | Write the reports straight into the output folder (same path every run) and don't copy license files.               |
+| `--noLicenseFiles`              | Don't copy the license files. The reports are the same.                                                             |
+| `--production`                  | Leave out devDependencies and anything only they need. Installed peer dependencies stay in, as they load at run time. |
+| `--failOn <list>`               | Exit with 1 if any package has one of these licenses. Example: `"GPL-3.0;AGPL-3.0"`.                                |
+| `--onlyAllow <list>`            | Exit with 1 unless every package's license is covered by this list.                                                 |
+| `--excludePrivatePackages`      | Leave out packages marked `"private": true`.                                                                        |
+| `--excludePackages <list>`      | Leave out packages by name: `name`, `name@major` or `name@version`, separated by `;`.                               |
+| `--clarificationsFile <file>`   | A JSON file with licenses for packages the tool can't identify.                                                     |
+| `--allowIncomplete`             | Write the report even if some dependencies are missing or unreadable. A warning lists them.                         |
+| `--isExcel`, `--isHtml`, `--isJunit`, `--isMarkdown` | Older names for `--format csv`, `html`, `junit` and `markdown`. They still work.                 |
 
-**Is the CSV safe to open in Excel?** Yes. Package descriptions are written by whoever published the package, and a
-spreadsheet would run a cell that starts with `=`, `+`, `-` or `@` as a formula. The tool puts a `'` in front of such
-cells so they stay plain text. Ordinary values, including scoped names like `@babel-core`, are not changed.
+`--format` takes a comma-separated list; `--failOn`, `--onlyAllow` and `--excludePackages` use `;`. License names in
+`--failOn` and `--onlyAllow` are compared without regard to case.
 
-**Does `--excludePackages` understand scopes?** Not yet. Use full package names (`typescript`, `lodash@4`,
-`react@18.2.0`). `@types` will not exclude every `@types/*` package.
+### Exit codes
 
-**Is the HTML report safe to share?** It is a single file with no web requests. Note that the "license file" column
-shows paths from your machine.
+The command exits with 0 when everything went well, and with 1 in three cases. The message tells you which one:
 
-**Can I trust the numbers?** See [how the results were verified](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/verification.md):
-the package list was compared with what is really installed, the dependencies with `package.json`, and the policy
-results with an independent check.
+1. A `--failOn` or `--onlyAllow` rule was broken. The reports are written before the check, so they are there to look at.
+2. The scan is incomplete: a dependency isn't installed, or can't be read. Nothing is written, because a report that
+   silently leaves packages out is worse than none. The message names the missing packages and the install command for
+   your package manager. `--allowIncomplete` writes the report anyway.
+3. Something else went wrong, such as a wrong path, a folder that can't be written, or a broken `package.json`.
 
-## Use it from code
+## Package managers and monorepos
+
+| Package manager                                    | Supported  |
+| -------------------------------------------------- | ---------- |
+| npm                                                | Yes        |
+| Yarn classic (1.x)                                 | Yes        |
+| Yarn 2 and later, `node_modules` or Plug'n'Play    | Yes        |
+| pnpm, default or `hoisted` layout                  | Yes        |
+| Bun                                                | Not tested |
+
+There is nothing to configure. The tool reads files to see how the dependencies were installed (it never runs a
+package manager) and records what it found in every report. If `package.json` has a `packageManager` field, such as
+`"pnpm@9.15.9"`, you get that exact version; pnpm also records its own. Otherwise you see what the lockfile reveals,
+for example `Yarn 4.x (Berry)`.
+
+**Monorepos.** Run the tool in the workspace root. It finds the members from `workspaces` in `package.json` or from
+`pnpm-workspace.yaml`. Members are your own code, so they aren't listed as dependencies; the summary just counts them
+(`Workspace members: 50, not listed (your own code)`). What the members depend on is reported, and `--production`
+follows the dependencies of every member, not only the root's. That matters when the root `package.json` holds nothing
+but tooling.
+
+You can also run it inside a single member to report only that member. The package manager is then taken from the
+workspace root. With Yarn Plug'n'Play, run it in the root, which is where Yarn keeps its install data.
+
+## Reading the report
+
+Each package has the same ten fields in every format. From the JSON:
+
+```json
+"express:4.22.3": {
+  "package name": "express",
+  "licenses": "MIT",
+  "download url": "https://github.com/expressjs/express",
+  "license file": "/home/me/demo-shop/node_modules/express/LICENSE",
+  "publisher": "TJ Holowaychuk",
+  "description": "Fast, unopinionated, minimalist web framework",
+  "programming language": "JavaScript",
+  "package version": "4.22.3",
+  "publisher contact information": "tj@vision-media.ca",
+  "dependencyType": "direct"
+}
+```
+
+`direct` means your `package.json` asks for the package, in any of `dependencies`, `devDependencies`,
+`optionalDependencies` or `peerDependencies`. In a monorepo, a member's `package.json` counts too. Everything else is
+`transitive`: it came in through another package.
+
+The package manager and its version sit next to the package list in the JSON, and in two extra columns in the CSV.
+
+In the HTML report, click a license file to read it in a side panel. Keep `npm_licenses.html` next to its `licenses/`
+folder so the panel can find the files. With `--ci` or `--noLicenseFiles` there are no copies; the column then shows the
+file name marked "(not copied)", and you can still copy its full path.
+
+![The license viewer: the MIT license of react-dom, opened from the report](https://raw.githubusercontent.com/amittkSharma/npm-license-tracker/master/docs/images/license-viewer.png)
+
+### UNKNOWN and guessed licenses
+
+- `UNKNOWN`: the package states no license and has no license file. Check it yourself, then record the answer in a
+  clarifications file.
+- A trailing `*`, as in `BSD*`: the package didn't give a standard license name, so the license was recognised from
+  its license text. Policies treat `MIT*` like `MIT`, but a guess can be wrong or can miss a second license. Whenever a
+  guess is what let a package pass, the summary lists it under `Check by hand`.
+- `No information found`: the package doesn't provide that detail (an author, a repository).
+- `none` as the license file: no license file was found. A README only counts as the license file when it contains the
+  license text, not when it merely names the license.
+
+## Using it from code
 
 ```js
 const { run, LicensePolicyError } = require("npm-license-tracker");
@@ -279,33 +291,60 @@ const { run, LicensePolicyError } = require("npm-license-tracker");
 try {
   const { outputFolder } = await run({
     path: "/path/to/project",
-    formats: ["html", "markdown"], // or 'all'
+    formats: ["html", "markdown"], // or "all"
     production: true,
     failOn: ["GPL-3.0"],
-    // ci: true,            // same as --ci
-    // licenseFiles: false, // same as --noLicenseFiles
+    // ci: true,            same as --ci
+    // licenseFiles: false, same as --noLicenseFiles
   });
   console.log(`Reports are in ${outputFolder}`);
 } catch (err) {
-  // the reports are written before the policy is enforced, so they exist even now
-  if (err instanceof LicensePolicyError)
-    console.error(err.violations, err.outputFolder);
+  // the reports are written before the policy is checked, so they exist here too
+  if (err instanceof LicensePolicyError) console.error(err.violations, err.outputFolder);
   else throw err;
 }
 ```
 
-`run()` returns a promise. It rejects on any failure, so remember to `await` it or add `.catch()`. TypeScript
-types are included, and the older `require('npm-license-tracker/src')` still works.
+`run()` returns a promise that rejects on any failure, so `await` it or add a `.catch()`. TypeScript types are
+included. The older `require("npm-license-tracker/src")` still works.
 
-## More documentation
+## Questions
 
-[migration guide](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/migration-3-to-4.md)
+**Does it change my project?** No. It only reads, and it writes into a single output folder: by default a new dated
+folder under `npm_licenses/`, with `--ci` the `npm_licenses/` folder itself, where it replaces only its own
+`npm_licenses.*` files.
+
+**Does it need a network connection?** No, and the HTML report doesn't load anything from the web either.
+
+**Is the HTML report safe to share?** It is one self-contained file. Keep in mind that the license file column shows
+paths from the machine that ran the scan.
+
+**Is the CSV safe to open in Excel?** Yes. Package descriptions come from whoever published the package, and Excel
+would treat a cell that starts with `=`, `+`, `-` or `@` as a formula. Such cells get a leading `'`, so they stay text.
+
+**Which systems is it tested on?** macOS with Node.js 20 and 22. Linux and Windows should work, since all path
+handling goes through Node.js, but they haven't been tested yet.
+
+**How do I know the numbers are right?** They have been compared with independent sources on real projects: what the
+package manager says is installed, the files on disk, and a separate implementation of the policy rules. The
+[verification notes](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/verification.md) describe
+what was compared and what turned up.
+
+## Further reading
+
+- [Documentation index](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/README.md)
+- [How the results are verified](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/verification.md)
+- [Architecture](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/architecture.md), for contributors
+- [Migrating from 3.x to 4.0](https://github.com/amittkSharma/npm-license-tracker/blob/master/docs/migration-3-to-4.md)
+- [Changelog](https://github.com/amittkSharma/npm-license-tracker/blob/master/CHANGELOG.md)
 
 ## Contributing
 
+Issues and pull requests are welcome. To work on the code:
+
 ```sh
 npm install
-npm run build       # compile to dist/
+npm run build       # compiles to dist/
 npm run lint        # Biome
 npm run typecheck
 npm test

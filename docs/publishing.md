@@ -54,12 +54,14 @@ It needs a built `dist/`, so run `npm run build` first (or just run `npm run pre
 
 ## Release checklist
 
-1. Work on a branch and merge to `master` once the checks pass. CI (`.github/workflows/ci.yml`) runs lint, typecheck, build,
-   tests and `npm audit` on Ubuntu and macOS with Node 20, 22 and 24. The Windows job is allowed to fail for now: read its
-   output, because it is the only place Windows is exercised. Locally: `npm run lint && npm run typecheck && npm test`.
+1. Work on a branch and merge to `master` once the checks pass. There is no CI workflow in the repository yet, so run
+   them locally:
+   ```sh
+   npm run lint && npm run typecheck && npm test && npm run build && npm run test:dist
+   ```
 2. On `master`, create the release commit and tag (Conventional Commits drive the version):
    ```sh
-   npm run release            # or: npm run release -- --release-as major   (e.g. for 4.0.0)
+   npm run release            # next version from the commits; force one with: npm run release -- --release-as minor
    git push --follow-tags origin master
    ```
 3. Rehearse the publish. This runs `prepublishOnly` and lists exactly what would ship, without uploading:

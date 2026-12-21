@@ -10,4 +10,7 @@ This folder is not part of the published npm package (see `.npmignore`); read it
 | [Architecture](architecture.md) | Contributors, reviewers | Components, runtime flow and control diagrams, data model, report formats, error handling, tests, known limitations |
 | [Publishing](publishing.md) | Maintainers | Build, `prepare` / `prepublishOnly`, release checklist, troubleshooting |
 
+The screenshots in the README live in [`images/`](images/). They were taken from a demo project built from public
+packages, never from a real customer or work project; retake them the same way when the HTML report changes.
+
 New here? Start with the README for installation and usage; upgrading from 3.x? Start with the migration guide.
