@@ -154,7 +154,7 @@ needed.
 | `--outputDir <folder>`                               | Where to put the results. Default: `npm_licenses` inside the project.                                         |
 | `--ci`                                               | For build pipelines: write the reports straight into the output folder (same path every run) and copy no license files. |
 | `--noLicenseFiles`                                   | Do not copy the license files into `licenses/`. The reports are unchanged.                                    |
-| `--production`                                       | Skip devDependencies and anything only they need.                                                             |
+| `--production`                                       | Skip devDependencies and anything only they need. Installed peer dependencies are kept: they load at run time. |
 | `--failOn <list>`                                    | Exit `1` if a package has one of these licenses, e.g. `"GPL-3.0;AGPL-3.0"`.                                   |
 | `--onlyAllow <list>`                                 | Exit `1` unless every package's license is covered by this list.                                              |
 | `--excludePrivatePackages`                           | Leave out packages marked `"private": true`.                                                                  |
@@ -222,8 +222,11 @@ used, so the path never changes.
 **What do `UNKNOWN`, `*` and "No information found" mean?**
 `UNKNOWN` means the package states no license and ships no license file; check it by hand. A README counts as the
 license file only when it contains the license text, not when it merely names the license. A `*` (like `BSD*`)
-means the text wasn't a standard license name, so the tool made its best guess. "No information found" means the
-package doesn't provide that detail.
+means the text wasn't a standard license name, so the tool made its best guess. A guess names only the license text it
+recognised: a LICENSE that offers "MIT or Apache-2.0" with a package.json saying `APACHEv2` comes out as `MIT*`. A policy
+counts a guess like the license it names (`MIT*` passes `--onlyAllow MIT`), and the summary lists such packages under
+"Check by hand". Fix a wrong guess with a clarifications file. "No information found" means the package doesn't provide
+that detail.
 
 **Why did it exit with code 1?** One of three reasons, and the message says which:
 (1) your `--failOn` / `--onlyAllow` rule matched (the report is still written, so you can look at it), (2) the scan is

@@ -365,6 +365,7 @@ export async function copyLicenseFiles(
 
 /** Licenses listed by name in the console summary; the rest are counted. The reports list them all. */
 const SUMMARY_LICENSES = 8;
+const SUMMARY_GUESSES = 5;
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -399,6 +400,18 @@ export function runSummary(
     : run.violations.length
       ? `failed, ${count(run.violations.length, 'package', 'packages')}`
       : 'passed';
+  // a `*` marks a license the scanner guessed from text; a policy can only trust it as far as the guess goes
+  const failed = new Set(run.violations.map((v) => v.package));
+  const guessed = run.policyChecked
+    ? Object.entries(report.license.packages).filter(
+        ([key, p]) => /\*($|[\s)])/.test(p.licenses) && !failed.has(key),
+      )
+    : [];
+  const shownGuesses = guessed
+    .slice(0, SUMMARY_GUESSES)
+    .map(([key, p]) => `${key} (${p.licenses})`);
+  if (guessed.length > SUMMARY_GUESSES)
+    shownGuesses.push(`${guessed.length - SUMMARY_GUESSES} more`);
   return [
     `Wrote: ${['json', ...run.formats.map((f) => f.label)].join(', ')}`,
     `License files: ${run.licenseFiles ? `${Object.keys(run.plan.files).length} copied` : 'not copied'}${without}`,
@@ -406,6 +419,11 @@ export function runSummary(
     ...(run.members ? [`Workspace members: ${run.members}, not listed (your own code)`] : []),
     ...(listed.length ? [`Licenses: ${listed.join(', ')}`] : []),
     `Policy: ${policy}`,
+    ...(guessed.length
+      ? [
+          `Check by hand: ${count(guessed.length, 'package', 'packages')} passed on a guessed license (marked *): ${shownGuesses.join(', ')}`,
+        ]
+      : []),
   ];
 }
 

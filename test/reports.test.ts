@@ -827,3 +827,30 @@ test('summary: names the 8 most common licenses and counts the rest', () => {
     'Policy: not checked (no --failOn or --onlyAllow rule)',
   ]);
 });
+
+test('summary: a package that passes the policy only on a guessed license (*) is named for a manual check', () => {
+  const report = reportOf(
+    entry({ 'package name': 'sure', licenses: 'MIT' }),
+    entry({ 'package name': 'guess', licenses: 'MIT*' }),
+    entry({ 'package name': 'gpl', licenses: 'GPL-3.0*' }),
+  );
+  const run = {
+    formats: [],
+    licenseFiles: false,
+    plan: planLicenseFiles(report.license.packages),
+    policyChecked: true,
+  };
+  const violations = [{ package: 'gpl:1.0.0', licenses: 'GPL-3.0*', rule: 'onlyAllow' as const }];
+  const lines = runSummary(report, { ...run, violations });
+  assert.equal(lines.at(-2), 'Policy: failed, 1 package');
+  // the violation is reported anyway; only the guess that PASSED needs a second look
+  assert.equal(
+    lines.at(-1),
+    'Check by hand: 1 package passed on a guessed license (marked *): guess:1.0.0 (MIT*)',
+  );
+  assert.ok(
+    !runSummary(report, { ...run, policyChecked: false, violations: [] }).some((l) =>
+      l.startsWith('Check by hand'),
+    ),
+  );
+});

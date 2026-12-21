@@ -499,7 +499,9 @@ reported together (not only the first) as a `LicensePolicyError` whose `violatio
 
 **License expressions.** `src/policy.ts` parses each `licenses` string into a small tree: `OR` is a choice, `AND`
 means every license applies, `AND` binds tighter than `OR`, brackets group, `X WITH exception` counts as `X`,
-`X+` is `X-or-later`, and the guessed-license `*` marker is dropped. Ids match case-insensitively and exactly
+`X+` is `X-or-later`, and the guessed-license `*` marker is dropped, so a guess counts as the license it names. The
+summary then lists every package that passed only on a guess (`Check by hand: ...`), because a guess can be wrong or
+miss a second license (a dual MIT/Apache-2.0 LICENSE text is guessed as `MIT*`). Ids match case-insensitively and exactly
 (no version-range expansion). The parser deliberately does **not** validate ids against the SPDX list, because the
 scanner also emits `UNKNOWN`, `BSD*` and free text such as `Custom: https://...`; anything that is not a
 well-formed expression is one opaque id that matches only if listed verbatim.
