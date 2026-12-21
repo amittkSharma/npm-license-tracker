@@ -15,6 +15,7 @@ import { readJsonOrUndefined, realPath, resolveInstalled } from './fs-utils';
 import {
   describePackageManager,
   detectPackageManager,
+  installCommand,
   type PackageManagerInfo,
 } from './package-manager';
 import { scanPnp } from './pnp';
@@ -528,8 +529,9 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
   }
   if (gaps.length) {
     // fail before anything is written, unless the user explicitly accepts an incomplete report
-    if (!parameter.allowIncomplete) throw new IncompleteScanError(gaps);
-    console.warn(`Warning: ${new IncompleteScanError(gaps).message}`);
+    const install = installCommand(packageManager);
+    if (!parameter.allowIncomplete) throw new IncompleteScanError(gaps, { install });
+    console.warn(`Warning: ${new IncompleteScanError(gaps, { install, written: true }).message}`);
   }
   const report = getExtendedJson(path, result, declared, rootKey, packageManager, members);
   // evaluated up front (the JUnit/HTML reports show it) but thrown last, so reports are always written

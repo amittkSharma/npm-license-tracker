@@ -15,7 +15,11 @@ export interface ScanGap {
 export class IncompleteScanError extends Error {
   readonly gaps: ScanGap[];
 
-  constructor(gaps: ScanGap[]) {
+  /**
+   * @param install the command that installs the project's dependencies (see `installCommand`)
+   * @param written the report is written anyway (`allowIncomplete`): the message is then a warning
+   */
+  constructor(gaps: ScanGap[], { install = 'npm ci', written = false } = {}) {
     const section = (kind: ScanGap['kind'], title: string) => {
       const items = gaps.filter((g) => g.kind === kind);
       if (!items.length) return [];
@@ -26,11 +30,13 @@ export class IncompleteScanError extends Error {
     };
     super(
       [
-        'The scan is incomplete, so a report would hide dependencies. Nothing was written.',
+        written
+          ? 'The scan is incomplete: the report is written anyway (--allowIncomplete), but it leaves out the dependencies below and whatever they need.'
+          : 'The scan is incomplete, so a report would hide dependencies. Nothing was written.',
         ...section('not-installed', 'Not installed'),
         ...section('not-scanned', 'Installed, but the scanner did not read them'),
-        'Install the dependencies first (for example `npm ci`). If they are installed, they use a layout',
-        'the scanner cannot read. To write the report anyway, use --allowIncomplete.',
+        `Install the dependencies first (\`${install}\`). If they are installed, they use a layout the scanner cannot read.`,
+        ...(written ? [] : ['To write the report anyway, use --allowIncomplete.']),
       ].join('\n'),
     );
     this.name = 'IncompleteScanError';

@@ -163,6 +163,16 @@ export function detectPackageManager(root: string): PackageManagerInfo {
   };
 }
 
+/** The command that installs exactly what the lockfile records, for the package manager the project uses. */
+export function installCommand(pm: PackageManagerInfo): string {
+  if (pm.name === 'npm') return 'npm ci';
+  if (pm.name === 'pnpm') return 'pnpm install --frozen-lockfile';
+  if (pm.name === 'yarn') {
+    return pm.family === 'classic' ? 'yarn install --frozen-lockfile' : 'yarn install --immutable';
+  }
+  return 'npm install, yarn install or pnpm install';
+}
+
 /** The exact version when known, else the hint (`4.x`), else nothing. */
 export const packageManagerVersion = (pm: PackageManagerInfo): string =>
   pm.version ?? pm.versionHint ?? '';

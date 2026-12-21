@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -163,6 +163,7 @@ test('CLI: dependencies not installed fails with exit 1 and writes nothing', asy
       assert.equal(err.code, 1);
       assert.match(err.stderr, /The scan is incomplete/);
       assert.match(err.stderr, /lodash \(required by package\.json\)/);
+      assert.match(err.stderr, /Nothing was written/);
       return true;
     },
   );
@@ -173,6 +174,9 @@ test('--allowIncomplete writes the report anyway, with a loud warning', async ()
   const root = makeTree({ 'package.json': pkg('app', { dependencies: { lodash: '1.0.0' } }) });
   const { stdout, stderr } = await cli('--path', root, '--allowIncomplete');
   assert.match(stderr, /Warning: The scan is incomplete/);
+  // the report IS written: the warning must not claim otherwise, nor suggest the flag already given
+  assert.doesNotMatch(stderr, /Nothing was written|use --allowIncomplete/);
+  assert.match(stderr, /written anyway/);
   assert.match(stdout, /Output folder:/);
   assert.equal(existsSync(join(root, 'npm_licenses')), true);
 });
@@ -189,6 +193,29 @@ test('API: run() rejects with an IncompleteScanError; allowIncomplete resolves',
   });
   const { outputFolder } = await run({ path: root, allowIncomplete: true });
   assert.ok(existsSync(join(outputFolder, 'npm_licenses.json')));
+});
+
+test('the install hint names the package manager the project uses', async () => {
+  const hint = async (files: Record<string, string>) => {
+    const root = makeTree({ 'package.json': pkg('app', { dependencies: { lodash: '1.0.0' } }) });
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(root, file), text);
+    const err = await run({ path: root }).catch((e: Error) => e);
+    return /Install the dependencies first \(`([^`]+)`\)/.exec(String(err))?.[1];
+  };
+  assert.equal(await hint({ 'package-lock.json': '{"lockfileVersion":3}' }), 'npm ci');
+  assert.equal(
+    await hint({ 'yarn.lock': '# yarn lockfile v1\n' }),
+    'yarn install --frozen-lockfile',
+  );
+  assert.equal(
+    await hint({ 'yarn.lock': '__metadata:\n  version: 8\n' }),
+    'yarn install --immutable',
+  );
+  assert.equal(
+    await hint({ 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }),
+    'pnpm install --frozen-lockfile',
+  );
+  assert.equal(await hint({}), 'npm install, yarn install or pnpm install');
 });
 
 test('a monorepo with workspaces is not a false alarm', async () => {
