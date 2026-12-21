@@ -38,7 +38,18 @@ export class IncompleteScanError extends Error {
   }
 }
 
-type Options = Pick<RunOptions, 'production' | 'excludePrivatePackages' | 'excludePackages'>;
+type Options = Pick<RunOptions, 'production' | 'excludePrivatePackages' | 'excludePackages'> & {
+  /** The project's workspace members: their dependencies are checked like the project's own */
+  members?: Manifest[];
+};
+
+/** A folder of the project's own code (the project or a workspace member) and what it declares. */
+export interface Manifest {
+  dir: string;
+  /** how a gap names it: `package.json`, `packages/app/package.json` */
+  label: string;
+  declared: DeclaredDependency[];
+}
 
 /** Whether the user's exclusion options leave this package out (the scanner's own prefix rule). */
 export const isExcludedPackage = (pkg: PackageJson, options: Options): boolean =>
@@ -69,6 +80,12 @@ export function findScanGaps(
   // (nested node_modules) are a single entry, so identity, not location, says whether a package was read
   const scannedKeys = new Set(Object.keys(scanned));
   const isExcluded = (pkg: PackageJson): boolean => isExcludedPackage(pkg, options);
+  const projects: Manifest[] = [
+    { dir: root, label: 'package.json', declared },
+    ...(options.members ?? []),
+  ];
+  // a member is the project's own code, not a dependency; its own dependencies are checked below
+  const own = new Set(projects.map((p) => realPath(p.dir)));
 
   const gaps = new Map<string, ScanGap>();
   /** Packages to look beneath: everything scanned, plus excluded ones (their dependencies still count) */
@@ -89,7 +106,7 @@ export function findScanGaps(
       return;
     }
     const what = `${found.pkg.name}@${found.pkg.version}`;
-    if (scannedKeys.has(what)) return;
+    if (scannedKeys.has(what) || own.has(realPath(found.dir))) return;
     if (isExcluded(found.pkg)) {
       // left out on purpose, but whatever it needs is still installed and still belongs in the report
       enqueue(found.dir, what);
@@ -101,13 +118,15 @@ export function findScanGaps(
     }
   };
 
-  // what the project declares (devDependencies too, unless they were left out on purpose)
-  for (const d of declared) {
-    if (options.production && d.type === 'devDependency') continue;
-    const found = resolveInstalled(root, d.name);
-    // an optional or peer dependency may be absent (another platform's binary, a peer nobody installed)
-    if (!found && (d.type === 'optionalDependency' || d.type === 'peerDependency')) continue;
-    check(found, d.name, 'package.json');
+  // what the project and its members declare (devDependencies too, unless they were left out on purpose)
+  for (const project of projects) {
+    for (const d of project.declared) {
+      if (options.production && d.type === 'devDependency') continue;
+      const found = resolveInstalled(project.dir, d.name);
+      // an optional or peer dependency may be absent (another platform's binary, a peer nobody installed)
+      if (!found && (d.type === 'optionalDependency' || d.type === 'peerDependency')) continue;
+      check(found, d.name, project.label);
+    }
   }
   for (const info of Object.values(scanned)) {
     if (info.path) enqueue(info.path, `${info.name}@${info.version}`);
@@ -130,4 +149,35 @@ export function findScanGaps(
     }
   }
   return [...gaps.values()];
+}
+
+/**
+ * `name@version` of every package production code can load: what the project and its workspace members
+ * declare outside devDependencies, then whatever those need (dependencies, optional dependencies, and
+ * peer dependencies that are installed), each resolved from where it is installed, as Node resolves it.
+ */
+export function productionPackages(projects: Manifest[]): Set<string> {
+  const keys = new Set<string>();
+  const visited = new Set<string>();
+  const queue: string[] = [];
+  const visit = (from: string, name: string) => {
+    const found = resolveInstalled(from, name);
+    if (!found) return; // a missing one is a gap, reported by findScanGaps
+    keys.add(`${found.pkg.name}@${found.pkg.version}`);
+    const real = realPath(found.dir);
+    if (!visited.has(real)) {
+      visited.add(real);
+      queue.push(real);
+    }
+  };
+  for (const project of projects) {
+    for (const d of project.declared) if (d.type !== 'devDependency') visit(project.dir, d.name);
+  }
+  while (queue.length) {
+    const dir = queue.pop() as string;
+    const pkg = readPackageJson(dir);
+    const needs = [pkg?.dependencies, pkg?.optionalDependencies, pkg?.peerDependencies];
+    for (const name of new Set(needs.flatMap((list) => Object.keys(list ?? {})))) visit(dir, name);
+  }
+  return keys;
 }

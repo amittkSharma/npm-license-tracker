@@ -1,7 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
-import { findScanGaps, IncompleteScanError, type ScanGap } from './completeness';
+import { basename, join, relative, resolve, sep } from 'node:path';
+import {
+  findScanGaps,
+  IncompleteScanError,
+  type Manifest,
+  productionPackages,
+  type ScanGap,
+} from './completeness';
 import { completeScan, type ScanDirectory } from './completion';
 import * as exceptions from './exceptions';
 import { FORMATS, type Format, selectFormats } from './formats';
@@ -25,6 +31,7 @@ import type {
   RunOptions,
   RunResult,
 } from './types';
+import { findWorkspaceMembers } from './workspaces';
 import { readVirtualFile } from './zip-fs';
 
 const NO_INFO_FOUND = 'No information found';
@@ -349,6 +356,8 @@ export function runSummary(
     /** Whether a --failOn or --onlyAllow rule was given */
     policyChecked: boolean;
     violations: PolicyViolation[];
+    /** How many workspace members (the project's own code, never listed) there are */
+    members?: number;
   },
 ): string[] {
   const { total, direct, transitive, licenses } = summarize(report);
@@ -367,6 +376,7 @@ export function runSummary(
     `Wrote: ${['json', ...run.formats.map((f) => f.label)].join(', ')}`,
     `License files: ${run.licenseFiles ? `${Object.keys(run.plan.files).length} copied` : 'not copied'}${without}`,
     `Packages: ${total} (${direct} direct, ${transitive} transitive)${pm && pm.name !== 'unknown' ? `, installed with ${describePackageManager(pm)}` : ''}`,
+    ...(run.members ? [`Workspace members: ${run.members}, not listed (your own code)`] : []),
     ...(listed.length ? [`Licenses: ${listed.join(', ')}`] : []),
     `Policy: ${policy}`,
   ];
@@ -397,6 +407,17 @@ export function getDependencies(
     ...declaredEntries(peerDependencies).map(toDeclared('peerDependency')),
   ];
 }
+
+/** What the package.json in `dir` declares; nothing when it is missing or unreadable. */
+const declaredIn = (dir: string): DeclaredDependency[] => {
+  const m = (readJsonOrUndefined(join(dir, 'package.json')) ?? {}) as Record<string, unknown>;
+  return getDependencies(
+    m.dependencies,
+    m.devDependencies,
+    m.optionalDependencies,
+    m.peerDependencies,
+  );
+};
 
 export async function readModulePackageJson(path: string): Promise<ProjectInfo> {
   const packageData = readJsonOrUndefined(join(path, 'package.json')) as
@@ -443,14 +464,34 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
   let result: LicenseMap;
   let gaps: ScanGap[];
   const packageManager = detectPackageManager(path);
+  const memberDirs = findWorkspaceMembers(path);
   if (packageManager.layout === 'pnp') {
     // Yarn Plug'n'Play has no node_modules: the packages are listed in .pnp.cjs and live in zip archives
     ({ result, gaps } = await scanPnp(path, declared, scanOptions, scanDirectory));
   } else {
-    // the scanner reads node_modules; a layout it only partly reads (pnpm's symlinked store) is completed
-    const scanned = await findLicenses(path, parameter);
-    result = await completeScan(path, declared, scanned, scanOptions, scanDirectory);
-    gaps = findScanGaps(path, declared, result, scanOptions);
+    // The scanner reads node_modules; a layout it only partly reads (pnpm's symlinked store) is completed.
+    // Its own production mode starts from the root package.json alone, which in a monorepo declares only
+    // tooling, so the whole tree is read and production is worked out here, from the root and every member.
+    const members: Manifest[] = memberDirs.map((dir) => ({
+      dir,
+      label: `${relative(realPath(path), dir).split(sep).join('/')}/package.json`,
+      declared: declaredIn(dir),
+    }));
+    const options = { ...scanOptions, members };
+    const scanned = await findLicenses(path, { ...parameter, production: false });
+    const complete = await completeScan(path, declared, scanned, options, scanDirectory);
+    // the project and its workspace members are its own code, not dependencies
+    const own = new Set([path, ...members.map((m) => m.dir)].map(realPath));
+    const needed =
+      parameter.production &&
+      productionPackages([{ dir: path, label: 'package.json', declared }, ...members]);
+    result = Object.fromEntries(
+      Object.entries(complete).filter(
+        ([key, info]) =>
+          !(info.path && own.has(realPath(info.path))) && (!needed || needed.has(key)),
+      ),
+    );
+    gaps = findScanGaps(path, declared, result, options);
   }
   if (gaps.length) {
     // fail before anything is written, unless the user explicitly accepts an incomplete report
@@ -477,7 +518,14 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
   if (failed) throw failed.reason;
   const policyChecked = rules.failOn.length > 0 || rules.onlyAllow.length > 0;
   console.log(
-    runSummary(report, { formats, licenseFiles, plan, policyChecked, violations }).join('\n'),
+    runSummary(report, {
+      formats,
+      licenseFiles,
+      plan,
+      policyChecked,
+      violations,
+      members: memberDirs.length,
+    }).join('\n'),
   );
   if (violations.length) throw new LicensePolicyError(violations, written.destinationFolder);
   return { outputFolder: written.destinationFolder };

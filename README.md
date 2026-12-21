@@ -243,8 +243,10 @@ appears anywhere in the expression, it fails.
 npx npm-license-tracker --path . --clarificationsFile clarifications.json
 ```
 
-**Does it work in a monorepo?** Run it in the workspace root (where the main `node_modules`, or `.pnp.cjs`, lives).
-Running it from inside a single workspace member is not tested.
+**Does it work in a monorepo?** Yes. Run it in the workspace root (where the main `node_modules`, or `.pnp.cjs`, lives).
+The workspace members (from `workspaces` in package.json, or `pnpm-workspace.yaml`) are your own code, so they are not
+listed, but their dependencies are. `--production` follows the `dependencies` of the root **and of every member**, so a
+root that only holds tooling still reports what the members ship. Running it from inside a single member is not tested.
 
 **Which systems is it tested on?** macOS, with Node 20 and 22. Linux and Windows should work, because the code uses
 Node's own path handling, but they haven't been tested yet.

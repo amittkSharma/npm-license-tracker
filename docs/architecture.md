@@ -170,10 +170,11 @@ flowchart TD
   G2 -- yes --> PM[detectPackageManager<br/>files only, nothing executed]
   PM --> L{layout}
   L -- pnp --> HP[scanPnp: parse .pnp.cjs, read each package<br/>from its zip archive, scan it]
-  L -- node_modules or pnpm store --> H[license-checker-rseidelsohn scan of node_modules<br/>production, excludePrivatePackages, excludePackages, clarifications]
+  L -- node_modules or pnpm store --> H[license-checker-rseidelsohn scan of node_modules<br/>whole tree; excludePrivatePackages, excludePackages, clarifications]
   H -- error --> HE[[reject: fail to read npm packages ...]]
   H -- ok --> HC[completeScan: scan the folders the scanner missed<br/>pnpm store, repeat until the tree is covered]
-  HC --> H2{scan complete?<br/>findScanGaps}
+  HC --> HW[drop the project and its workspace members<br/>production: keep productionPackages only]
+  HW --> H2{scan complete?<br/>findScanGaps}
   HP --> H2
   H2 -- no, allowIncomplete --> H3[warn, continue]
   H2 -- no --> H2E[[reject: IncompleteScanError<br/>nothing written]]
@@ -362,8 +363,9 @@ exited `0` ("0 packages, 0 violations"), and a **pnpm** install (symlinked virtu
 where 68 were installed**. So `findScanGaps` (`src/completeness.ts`) verifies the result against the disk before
 anything is written:
 
-1. every `dependencies` / `devDependencies` entry of the project is installed (`devDependencies` are skipped
-   with `production`; an `optionalDependencies` or `peerDependencies` entry may be absent), and
+1. every `dependencies` / `devDependencies` entry of the project **and of each workspace member** is installed
+   (`devDependencies` are skipped with `production`; an `optionalDependencies` or `peerDependencies` entry may be
+   absent), and
 2. every `dependencies` entry of **every scanned package** can be resolved the way Node resolves it (walking up
    `node_modules`, which also follows pnpm's sibling links), is installed, **and is in the scan result**.
 
@@ -372,6 +374,21 @@ them. This is layout-independent: it needs no knowledge of pnpm, it simply notic
 dependency tree is not covered. `optionalDependencies` may be absent (platform binaries), and packages excluded
 on purpose (`excludePrivatePackages`, `excludePackages`, using the scanner's own prefix rule) are not gaps.
 `allowIncomplete` turns the error into a warning.
+
+### Monorepos and production (node_modules layouts)
+
+`findWorkspaceMembers` (`src/workspaces.ts`) reads the member folders from `workspaces` in package.json (array or
+`{ packages }`) and from the `packages:` list of `pnpm-workspace.yaml`, with `*`, `?`, `**` and `!` (no braces).
+Members are the project's own code: they are removed from the result (matched by real path, so a member with a name
+npm rejects, such as an unfilled `$APP_NAME$` template, is removed too), and a dependency on a member is not a gap.
+
+The scanner's own `production` mode starts from the root package.json only. In a monorepo whose root declares only
+tooling it returned **no packages at all**, and a policy check then passed on nothing. So the scanner always reads
+the whole tree, and `productionPackages` (`src/completeness.ts`) works out production: start from the
+non-dev dependencies of the root and of every member, then follow `dependencies`, `optionalDependencies` and installed
+`peerDependencies`, each resolved from where the package is installed. Plug'n'Play already did the same from
+`.pnp.cjs`. Checked on a 47-member Yarn monorepo: 1,395 packages, identical to an independent closure built from
+`.yarn-state.yml`; on a single project the result is unchanged (548).
 
 **Identity, not location.** The scanner keys results by `name@version`, so several copies of one version
 installed in different places (nested `node_modules`) are *one* entry with one path. The check therefore compares
@@ -457,7 +474,7 @@ kept as a fixture.
 
 | Option (CLI / API)                          | Effect                                                                 | Implemented by |
 | ------------------------------------------- | ---------------------------------------------------------------------- | -------------- |
-| `--production` / `production`               | Skip devDependencies and anything only they pull in                    | scanner        |
+| `--production` / `production`               | Skip devDependencies and anything only they pull in                    | ours           |
 | `--excludePrivatePackages` / same           | Skip packages marked `"private": true`                                 | scanner        |
 | `--excludePackages` / `excludePackages`     | Skip `name`, `name@major` or `name@version` (`;`-separated on the CLI) | scanner        |
 | `--clarificationsFile` / same               | Override licenses that cannot be detected, per `name@range`            | scanner (file validated first) |
@@ -669,7 +686,7 @@ Documented honestly so they are decisions, not surprises:
   `@scope-pkg` would collide in the report key (the later entry wins). Not seen in practice.
 - **Run folders accumulate.** Every run adds one; nothing prunes them. On a persistent CI agent, clean the
   workspace (or the folder) between runs, otherwise a `**/npm_licenses.junit.xml` pattern matches the old runs too.
-- **Package-manager coverage.** Supported and checked: npm, Yarn classic, Yarn Berry (node-modules linker and Plug'n'Play) and pnpm (default and hoisted). Not tested: Bun, Yarn's `pnpm` linker, workspaces scanned from a member folder (run the tool at the workspace root, where `.pnp.cjs` or the root `node_modules` is), and patched or `link:` dependencies beyond the cases covered. Plug'n'Play needs its archives in the Yarn cache (run `yarn install` first). **Exact package-manager versions are only reported when recorded**: for npm, Yarn classic and Yarn Berry that means the `packageManager` field (or Yarn's `yarnPath`), otherwise a lockfile-derived hint.
+- **Package-manager coverage.** Supported and checked: npm, Yarn classic, Yarn Berry (node-modules linker and Plug'n'Play) and pnpm (default and hoisted). Not tested: Bun, Yarn's `pnpm` linker, a monorepo scanned from a member folder (run the tool at the workspace root, where `.pnp.cjs` or the root `node_modules` is), and patched or `link:` dependencies beyond the cases covered. Plug'n'Play needs its archives in the Yarn cache (run `yarn install` first). **Exact package-manager versions are only reported when recorded**: for npm, Yarn classic and Yarn Berry that means the `packageManager` field (or Yarn's `yarnPath`), otherwise a lockfile-derived hint.
 - **A lockfile is not a substitute data source.** In this repo's `package-lock.json` only 130 of 358 entries carry a `license`, and none carry a description, repository or author; it also lists platform packages that were never installed. It can answer *which* packages and versions are expected (useful to cross-check completeness), not *what their licenses are*.
 - **Accuracy depends on `license-checker-rseidelsohn`** for license detection. It is pinned to 4.4.2 (Node 18+); the 5.x line needs Node 24. It is maintained by one person, so keep an eye on its releases.
 - **Clarification `checksum` fields are rejected.** The scanner terminates the whole process on a checksum mismatch, which a library must not do, so the field is refused up front.
