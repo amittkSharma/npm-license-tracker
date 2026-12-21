@@ -11,7 +11,14 @@ import {
 import { completeScan, type ScanDirectory } from './completion';
 import * as exceptions from './exceptions';
 import { FORMATS, type Format, selectFormats } from './formats';
-import { readJsonOrUndefined, realPath, resolveInstalled } from './fs-utils';
+import {
+  installedCopies,
+  preferredCopy,
+  readJsonOrUndefined,
+  realPath,
+  resolveInstalled,
+  samePlaceIn,
+} from './fs-utils';
 import {
   describePackageManager,
   detectPackageManager,
@@ -162,6 +169,27 @@ function declaredLocations(projects: Manifest[]): Set<string> {
         realPath(resolveInstalled(p.dir, d.name)?.dir ?? join(p.dir, 'node_modules', d.name)),
       ),
     ),
+  );
+}
+
+/**
+ * When one version is installed in several places, the scanner reads them concurrently and reports whichever
+ * copy came last, so the paths (license file, and the location `direct` is decided by) changed between runs.
+ * Each entry now names the same copy every time, see `preferredCopy`. Copies of one version are the same files.
+ */
+function withPreferredCopies(result: LicenseMap, copies: Map<string, string[]>): LicenseMap {
+  return Object.fromEntries(
+    Object.entries(result).map(([key, info]) => {
+      const dirs = copies.get(key);
+      if (!info.path || !dirs || dirs.length < 2) return [key, info];
+      const to = preferredCopy(dirs);
+      const file = info.licenseFile;
+      if (realPath(info.path) === realPath(to)) return [key, info];
+      const moved = file && file !== NO_FILE_FOUND ? samePlaceIn(file, info.path, to) : file;
+      // ponytail: a copy that differs from its twin (patched by hand) keeps what the scanner read
+      if (moved && moved !== NO_FILE_FOUND && !existsSync(moved)) return [key, info];
+      return [key, { ...info, path: to, licenseFile: moved }];
+    }),
   );
 }
 
@@ -543,6 +571,7 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
           !(info.path && own.has(realPath(info.path))) && (!needed || needed.has(key)),
       ),
     );
+    result = withPreferredCopies(result, installedCopies([path, ...memberDirs]));
     gaps = findScanGaps(path, declared, result, options);
   }
   if (gaps.length) {

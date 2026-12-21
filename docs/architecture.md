@@ -400,6 +400,13 @@ non-dev dependencies of the root and of every member, then follow `dependencies`
 `.pnp.cjs`. Checked on a 47-member Yarn monorepo: 1,395 packages, identical to an independent closure built from
 `.yarn-state.yml`; on a single project the result is unchanged (548).
 
+**Same input, same report.** When one version is installed in several places (common in hoisted trees), the
+scanner reads the folders concurrently and keeps whichever copy it read last, so the license-file path changed
+between runs of an unchanged project (3 to 4 packages per run in a 3,270-package monorepo; the files were
+byte-identical, the paths were not), which made `--ci` artifacts differ for no reason. `installedCopies` lists every
+copy and `withPreferredCopies` reports the one fewest `node_modules` levels deep, then the first by path. Since then
+repeated runs give byte-identical JSON; the extra walk costs about a second on that monorepo.
+
 Run inside a member, `findWorkspaceRoot` finds the workspace root that lists it, and the package manager is detected
 there (the member has no lockfile of its own). Plug'n'Play keeps one `.pnp.cjs` at the root, so a run inside a member
 of such a project stops with a message to run it in the root.
