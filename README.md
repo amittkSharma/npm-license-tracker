@@ -42,7 +42,6 @@ npx npm-license-tracker --path . --format all
 Here is the output for a small web shop project:
 
 ```text
-Paths to traverse:- .
 Output folder: /home/me/demo-shop/npm_licenses/demo-shop_2026-12-21_13-44-47
 Wrote: json, csv, html, junit, markdown
 License files: 188 copied; 3 packages have none

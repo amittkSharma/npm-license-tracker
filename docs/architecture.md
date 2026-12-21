@@ -128,7 +128,6 @@ sequenceDiagram
   User->>CLI: npm-tracker --path P --isExcel --isHtml --isJunit --isMarkdown
   CLI->>CLI: parse args, require --path
   CLI->>API: run({path: P, isExcel: true, isHtml: true, isJunit: true, isMarkdown: true})
-  API-->>User: "Paths to traverse:- P"
   API->>Core: findLicensesInfo()
   Core->>FS: read P/package.json
   FS-->>Core: name, version, dependencies, devDependencies
@@ -161,8 +160,7 @@ flowchart TD
   B -- yes --> C["run(options)"]
   C --> D{params.path present?}
   D -- no --> DE[[reject: module stopped working: No path is provided]]
-  D -- yes --> E[log: Paths to traverse]
-  E --> F{package.json readable?}
+  D -- yes --> F{package.json readable?}
   F -- no --> FE[[reject: Not able to read the package file]]
   F -- yes --> G[derive rootKey name@version<br/>and declared deps]
   G --> G2{clarificationsFile valid?}

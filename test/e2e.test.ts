@@ -28,7 +28,9 @@ test('CLI writes JSON, CSV and license files', async () => {
   const root = makeFixture();
   const { stdout } = await cli('--path', root, '--isExcel');
   const out = runDir(root);
-  assert.match(stdout, /Paths to traverse:- /);
+  // the first line says where the results are; nothing before it (3.x printed a 'Paths to traverse' line)
+  assert.match(stdout, /^Output folder: /);
+  assert.doesNotMatch(stdout, /Paths to traverse/);
   assert.match(stdout, /^Wrote: json, csv$/m);
   assert.match(stdout, /^License files: 3 copied; 1 package has none$/m); // @sc/bar has none
   await waitFor(join(out, 'npm_licenses.csv'));

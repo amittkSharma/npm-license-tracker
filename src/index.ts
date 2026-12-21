@@ -16,6 +16,5 @@ export async function run(params: RunOptions): Promise<RunResult> {
   if (!params?.path) {
     throw new Error(exceptions.NoProperArguments(NO_PATH_PROVIDED));
   }
-  console.info(`Paths to traverse:- ${params.path}`);
   return findLicensesInfo(params);
 }
