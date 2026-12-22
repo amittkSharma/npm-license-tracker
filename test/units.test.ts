@@ -14,7 +14,7 @@ import {
   toList,
   validateClarificationsFile,
 } from '../src/npm-license-tracker';
-import { checkLicensePolicy, LicensePolicyError } from '../src/policy';
+import { checkLicensePolicy, expandPresets, LicensePolicyError } from '../src/policy';
 import {
   licenseFileName,
   licenseLabel,
@@ -477,5 +477,50 @@ test('getDependencies also reads optionalDependencies and peerDependencies, with
       ['c', 'optionalDependency'],
       ['d', 'peerDependency'],
     ],
+  );
+});
+
+test('presets: @permissive / @strong-copyleft expand, mix with own ids, and cover every GNU spelling', () => {
+  assert.deepEqual(expandPresets(['@permissive', 'Python-2.0'], 'onlyAllow').slice(0, 3), [
+    'MIT',
+    'MIT-0',
+    'ISC',
+  ]);
+  const failOn = expandPresets(['@strong-copyleft'], 'failOn');
+  const v = checkLicensePolicy(
+    {
+      'a:1': entry('GPL-2.0+'),
+      'b:1': entry('AGPL-3.0-only'),
+      'c:1': entry('(MIT OR GPL-3.0-or-later)'),
+      'd:1': entry('LGPL-2.1'),
+      'e:1': entry('MIT'),
+    },
+    { failOn },
+  );
+  assert.deepEqual(
+    v.map((x) => x.package),
+    ['a:1', 'b:1', 'c:1'],
+  );
+  const allowed = checkLicensePolicy(
+    { 'a:1': entry('Apache-2.0'), 'b:1': entry('CC-BY-4.0'), 'c:1': entry('UNKNOWN') },
+    { onlyAllow: expandPresets(['@PERMISSIVE'], 'onlyAllow') },
+  );
+  assert.deepEqual(
+    allowed.map((x) => x.package),
+    ['b:1', 'c:1'],
+  );
+  assert.equal(
+    checkLicensePolicy(
+      { 'a:1': entry('UNLICENSED') },
+      { failOn: expandPresets(['@unknown'], 'failOn') },
+    ).length,
+    1,
+  );
+});
+
+test('presets: a misspelled preset is an error, never a silent "matches nothing"', () => {
+  assert.throws(
+    () => expandPresets(['@permisive'], 'onlyAllow'),
+    /Unknown license preset "@permisive" in onlyAllow\. Known presets: @permissive, @weak-copyleft, @strong-copyleft, @unknown/,
   );
 });

@@ -514,6 +514,12 @@ miss a second license (a dual MIT/Apache-2.0 LICENSE text is guessed as `MIT*`).
 scanner also emits `UNKNOWN`, `BSD*` and free text such as `Custom: https://...`; anything that is not a
 well-formed expression is one opaque id that matches only if listed verbatim.
 
+**Presets.** `POLICY_PRESETS` (`src/policy.ts`) holds four named lists (`@permissive`, `@weak-copyleft`,
+`@strong-copyleft`, `@unknown`). `expandPresets` replaces them in `failOn` / `onlyAllow` before anything is scanned, so
+an unknown name fails fast instead of matching nothing. The GNU entries are listed with their `-only` and `-or-later`
+forms; `X+` already normalises to `X-or-later`. The CLI help prints the lists from the same table. Changing a list is a
+breaking change (it changes what a policy accepts), so it waits for a major release.
+
 - `onlyAllow` is *satisfiability*: an `OR` needs one allowed side, an `AND` needs both. `MIT AND GPL-3.0` fails
   `onlyAllow: ['MIT']` (covered by a table-driven test).
 - `failOn` is deliberately conservative: any listed id anywhere in the expression fails the package, so

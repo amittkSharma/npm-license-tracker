@@ -2,6 +2,7 @@
 import { program } from 'commander';
 import { run } from '../src/index';
 import { toList } from '../src/npm-license-tracker';
+import { POLICY_PRESETS } from '../src/policy';
 import type { RunOptions } from '../src/types';
 
 process.title = 'npm-license-tracker';
@@ -56,6 +57,14 @@ Examples:
   npm-tracker --path . --production --format html,markdown
   npm-tracker --path . --failOn "GPL-3.0;AGPL-3.0"
   npm-tracker --path . --ci --production --format junit --onlyAllow "MIT;ISC;Apache-2.0"
+
+License presets, usable in --failOn and --onlyAllow next to your own ids ("@permissive;Python-2.0"):
+${Object.entries(POLICY_PRESETS)
+  .map(
+    ([name, ids]) => `  @${name}: ${ids.filter((id) => !/-(only|or-later)$/.test(id)).join(', ')}`,
+  )
+  .join('\n')}
+  (GPL, LGPL and AGPL entries also match their -only and -or-later forms.)
 
 Every run writes to a new folder and prints where (with --ci: always the same folder, npm_licenses by default). Exit code 1 means a --failOn / --onlyAllow rule
 matched, the scan was incomplete (a dependency is missing or unreadable), or something failed.`,

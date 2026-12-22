@@ -713,3 +713,18 @@ test('the summary counts packages and licenses and reports the policy result, in
   const unchecked = await cli('--path', makeFixture());
   assert.match(unchecked.stdout, /^Policy: not checked \(no --failOn or --onlyAllow rule\)$/m);
 });
+
+test('CLI: presets work in --onlyAllow, and a misspelled one fails before anything is scanned', async () => {
+  const root = makeFixture();
+  const { stdout } = await cli('--path', root, '--noLicenseFiles', '--onlyAllow', '@permissive');
+  assert.match(stdout, /^Policy: passed$/m);
+  await assert.rejects(
+    cli('--path', root, '--onlyAllow', '@permisive;MIT'),
+    (err: { code: number; stderr: string }) => {
+      assert.equal(err.code, 1);
+      assert.match(err.stderr, /Unknown license preset "@permisive" in onlyAllow/);
+      return true;
+    },
+  );
+  assert.deepEqual(readdirSync(join(root, 'npm_licenses')).length, 1); // only the first run wrote anything
+});

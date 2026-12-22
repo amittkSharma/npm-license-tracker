@@ -26,7 +26,12 @@ import {
   type PackageManagerInfo,
 } from './package-manager';
 import { scanPnp } from './pnp';
-import { checkLicensePolicy, LicensePolicyError, type PolicyViolation } from './policy';
+import {
+  checkLicensePolicy,
+  expandPresets,
+  LicensePolicyError,
+  type PolicyViolation,
+} from './policy';
 import { mapLimit } from './pool';
 import { licenseFileName, type ReportMeta, runFolderName, summarize } from './report-model';
 import type {
@@ -523,6 +528,10 @@ export async function readModulePackageJson(path: string): Promise<ProjectInfo> 
 export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult> {
   const { path } = parameter;
   const formats = selectFormats(parameter); // before any work, so a typo fails fast
+  const rules = {
+    failOn: expandPresets(toList(parameter.failOn), 'failOn'),
+    onlyAllow: expandPresets(toList(parameter.onlyAllow), 'onlyAllow'),
+  };
   if (parameter.ci && parameter.licenseFiles === true) {
     // ci writes into the same folder every time, where copied files of earlier runs would pile up unnoticed
     throw new Error('The ci option does not copy license files: remove licenseFiles: true, or ci');
@@ -582,7 +591,6 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
   }
   const report = getExtendedJson(path, result, declared, rootKey, packageManager, members);
   // evaluated up front (the JUnit/HTML reports show it) but thrown last, so reports are always written
-  const rules = { failOn: toList(parameter.failOn), onlyAllow: toList(parameter.onlyAllow) };
   const violations = checkLicensePolicy(report.license.packages, rules);
   const written = await writeReports(
     report,

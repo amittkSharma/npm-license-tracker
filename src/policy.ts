@@ -35,6 +35,63 @@ export class LicensePolicyError extends Error {
   }
 }
 
+/** `GPL-2.0` -> also `GPL-2.0-only` and `GPL-2.0-or-later` (`GPL-2.0+` already normalises to the latter). */
+const gnu = (ids: string[]): string[] => ids.flatMap((id) => [id, `${id}-only`, `${id}-or-later`]);
+
+/**
+ * Ready-made license lists, used as `@name` in `failOn` / `onlyAllow`. They are a public contract: a list
+ * may only change in a major release, because widening one silently loosens people's policies.
+ */
+export const POLICY_PRESETS: Readonly<Record<string, readonly string[]>> = {
+  permissive: [
+    'MIT',
+    'MIT-0',
+    'ISC',
+    'BSD-2-Clause',
+    'BSD-3-Clause',
+    '0BSD',
+    'Apache-2.0',
+    'BlueOak-1.0.0',
+    'Zlib',
+    'Unlicense',
+    'CC0-1.0',
+    'Python-2.0',
+  ],
+  'weak-copyleft': [
+    ...gnu(['LGPL-2.0', 'LGPL-2.1', 'LGPL-3.0']),
+    'MPL-1.1',
+    'MPL-2.0',
+    'EPL-1.0',
+    'EPL-2.0',
+    'CDDL-1.0',
+    'CDDL-1.1',
+  ],
+  'strong-copyleft': [
+    ...gnu(['GPL-1.0', 'GPL-2.0', 'GPL-3.0', 'AGPL-1.0', 'AGPL-3.0']),
+    'EUPL-1.1',
+    'EUPL-1.2',
+  ],
+  unknown: ['UNKNOWN', 'UNLICENSED', 'No information found'],
+};
+
+/**
+ * Replaces each `@preset` in a failOn / onlyAllow list by its licenses. An unknown preset is an error:
+ * a misspelled one would otherwise match nothing, and the policy would pass without checking anything.
+ */
+export function expandPresets(list: string[], option: string): string[] {
+  return list.flatMap((item) => {
+    if (!item.startsWith('@')) return [item];
+    const preset = POLICY_PRESETS[item.slice(1).toLowerCase()];
+    if (!preset) {
+      const known = Object.keys(POLICY_PRESETS)
+        .map((n) => `@${n}`)
+        .join(', ');
+      throw new Error(`Unknown license preset "${item}" in ${option}. Known presets: ${known}`);
+    }
+    return [...preset];
+  });
+}
+
 /** A license expression: a license id, or two expressions joined by AND / OR. */
 type Expr = { id: string } | { op: 'and' | 'or'; left: Expr; right: Expr };
 

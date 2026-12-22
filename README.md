@@ -105,11 +105,34 @@ the expression fails the check.
 Run twice on an unchanged project, the tool writes the same JSON, byte for byte, so a diff of that file shows only
 real changes.
 
+### Ready-made license lists
+
+Instead of typing every license id, use a preset. Presets start with `@` and mix freely with your own ids:
+
+```sh
+npx npm-license-tracker --path . --onlyAllow "@permissive;Python-2.0"
+npx npm-license-tracker --path . --failOn "@strong-copyleft;@unknown"
+```
+
+| Preset             | Licenses                                                                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `@permissive`      | MIT, MIT-0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, BlueOak-1.0.0, Zlib, Unlicense, CC0-1.0, Python-2.0 |
+| `@weak-copyleft`   | LGPL-2.0, LGPL-2.1, LGPL-3.0, MPL-1.1, MPL-2.0, EPL-1.0, EPL-2.0, CDDL-1.0, CDDL-1.1                   |
+| `@strong-copyleft` | GPL-1.0, GPL-2.0, GPL-3.0, AGPL-1.0, AGPL-3.0, EUPL-1.1, EUPL-1.2                                      |
+| `@unknown`         | UNKNOWN, UNLICENSED, No information found                                                              |
+
+The GPL, LGPL and AGPL entries also match their `-only` and `-or-later` forms (and the older `GPL-2.0+`). A misspelled
+preset stops the run with an error instead of quietly matching nothing. `npm-tracker --help` prints the same lists.
+
+The lists only change in a major release, so an update never loosens your policy behind your back. CC-BY-4.0 is left
+out of `@permissive` on purpose: it is a content license with attribution terms, and you should decide on it yourself.
+The presets are a common starting point, not legal advice.
+
 ### GitHub Actions
 
 ```yaml
 - run: npm ci
-- run: npx npm-license-tracker --path . --ci --production --format html,markdown --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0"
+- run: npx npm-license-tracker --path . --ci --production --format html,markdown --onlyAllow "@permissive"
 - uses: actions/upload-artifact@v4
   if: always()
   with:
@@ -123,7 +146,7 @@ The JUnit file puts every package in the Tests tab, with the rule breakers as fa
 
 ```yaml
 steps:
-  - script: npx npm-license-tracker --path "$(Build.SourcesDirectory)" --ci --production --format html,junit --onlyAllow "MIT;ISC;BSD-2-Clause;BSD-3-Clause;Apache-2.0"
+  - script: npx npm-license-tracker --path "$(Build.SourcesDirectory)" --ci --production --format html,junit --onlyAllow "@permissive"
     displayName: License audit
 
   - task: PublishTestResults@2
@@ -195,8 +218,8 @@ npx npm-license-tracker --path . --clarificationsFile clarifications.json
 | `--ci`                          | Write the reports straight into the output folder (same path every run) and don't copy license files.               |
 | `--noLicenseFiles`              | Don't copy the license files. The reports are the same.                                                             |
 | `--production`                  | Leave out devDependencies and anything only they need. Installed peer dependencies stay in, as they load at run time. |
-| `--failOn <list>`               | Exit with 1 if any package has one of these licenses. Example: `"GPL-3.0;AGPL-3.0"`.                                |
-| `--onlyAllow <list>`            | Exit with 1 unless every package's license is covered by this list.                                                 |
+| `--failOn <list>`               | Exit with 1 if any package has one of these licenses. Example: `"GPL-3.0;AGPL-3.0"` or `"@strong-copyleft"`.        |
+| `--onlyAllow <list>`            | Exit with 1 unless every package's license is covered by this list. Example: `"@permissive;Python-2.0"`.            |
 | `--excludePrivatePackages`      | Leave out packages marked `"private": true`.                                                                        |
 | `--excludePackages <list>`      | Leave out packages by name: `name`, `name@major` or `name@version`, separated by `;`.                               |
 | `--clarificationsFile <file>`   | A JSON file with licenses for packages the tool can't identify.                                                     |
