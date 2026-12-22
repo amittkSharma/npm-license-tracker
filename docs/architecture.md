@@ -33,6 +33,7 @@ flowchart LR
     API["src/index<br/>run(): validate input"]
     CORE["src/npm-license-tracker<br/>pipeline: read, scan, map, write, copy"]
     POL["src/policy<br/>failOn / onlyAllow rules"]
+    CFG["src/config<br/>license-tracker.json / licenseTracker key"]
     PMG["src/package-manager<br/>detect npm / Yarn / pnpm + version (files only)"]
     CMP["src/completeness + src/completion<br/>scan-gap check, completing a partial scan"]
     PNP["src/pnp + src/zip-fs<br/>Yarn Plug'n'Play reader, files from zip archives"]
@@ -78,6 +79,7 @@ flowchart LR
   CORE -.types.-> TYP
   CORE --> LC
   CORE --> POL
+  CORE --> CFG
   CORE --> PMG
   CORE --> CMP
   CORE --> PNP
@@ -525,6 +527,19 @@ breaking change (it changes what a policy accepts), so it waits for a major rele
 - `failOn` is deliberately conservative: any listed id anywhere in the expression fails the package, so
   `MIT OR GPL-3.0` fails `failOn: ['GPL-3.0']` although the MIT option exists.
 
+### Configuration file (`src/config.ts`)
+
+`loadConfig(path, config)` returns the options from `license-tracker.json` or the `"licenseTracker"` key of
+package.json, looked for in `path` and then in its workspace root (`findWorkspaceRoot`), and nowhere above; a string
+`config` names the file. Both places in one folder is an error. Every key is checked against a table of option names
+and kinds (boolean, list of strings, path, format) before anything is scanned; an unknown key gets the closest known
+name (edit distance 2 or less) as a suggestion. Relative paths resolve against the file's folder.
+
+`findLicensesInfo` merges the result under the options it was given: any option that is not `undefined` wins, so the
+CLI passes `undefined` for every flag that was not typed (lists included). `run()` reads a config only when `config` is
+set; the CLI sets it to `true` unless `--no-config` is given. The summary prints `Config: <file>`, and the policy line
+adds `(rules from <file>)` when a `failOn` or `onlyAllow` list came from it.
+
 ### Project name, date and wording shared by the reports
 
 `ReportMeta` carries `projectName` (the `name` in the scanned `package.json`, or its directory name if it has
@@ -716,6 +731,8 @@ Documented honestly so they are decisions, not surprises:
 - **Package-manager coverage.** Supported and checked: npm, Yarn classic, Yarn Berry (node-modules linker and Plug'n'Play) and pnpm (default and hoisted). Not tested: Bun, Yarn's `pnpm` linker, and patched or `link:` dependencies beyond the cases covered. Plug'n'Play needs its archives in the Yarn cache (run `yarn install` first). **Exact package-manager versions are only reported when recorded**: for npm, Yarn classic and Yarn Berry that means the `packageManager` field (or Yarn's `yarnPath`), otherwise a lockfile-derived hint.
 - **A lockfile is not a substitute data source.** In this repo's `package-lock.json` only 130 of 358 entries carry a `license`, and none carry a description, repository or author; it also lists platform packages that were never installed. It can answer *which* packages and versions are expected (useful to cross-check completeness), not *what their licenses are*.
 - **Accuracy depends on `license-checker-rseidelsohn`** for license detection. It is pinned to 4.4.2 (Node 18+); the 5.x line needs Node 24. It is maintained by one person, so keep an eye on its releases.
+- **A config file's `true` can't be switched off from the command line.** The boolean flags have no `--no-` forms
+  (that would double the option list); `--no-config` or another `--config` file is the way out.
 - **Unused clarifications are found by name for range keys.** The scanner ignores an entry that matches nothing, so the tool warns about each one, checked against every installed package (dev dependencies and those outside a production run included). An exact key (`foo@1.2.3`) must match that version; a range key (`foo@^1.0.0`) counts as used when any version of `foo` is installed, because testing the range needs `semver`, which is kept out of the dependencies. An entry for a package left out by `excludePackages` gets its own note instead.
 - **Clarification `checksum` fields are rejected.** The scanner terminates the whole process on a checksum mismatch, which a library must not do, so the field is refused up front.
 - **JUnit on Azure DevOps was validated against the JUnit XSD, not against a live Azure organisation.** Which parts of a test case Azure displays (for example the `system-out` text) is its behaviour, not something this package controls.

@@ -9,6 +9,7 @@ import {
   type ScanGap,
 } from './completeness';
 import { completeScan, type ScanDirectory } from './completion';
+import { loadConfig } from './config';
 import * as exceptions from './exceptions';
 import { FORMATS, type Format, selectFormats } from './formats';
 import {
@@ -452,6 +453,10 @@ export function runSummary(
     violations: PolicyViolation[];
     /** How many workspace members (the project's own code, never listed) there are */
     members?: number;
+    /** The config file the options were read from */
+    config?: string;
+    /** The config file the --failOn / --onlyAllow rules came from */
+    rulesFrom?: string;
   },
 ): string[] {
   const { total, direct, transitive, licenses } = summarize(report);
@@ -466,6 +471,7 @@ export function runSummary(
     : run.violations.length
       ? `failed, ${count(run.violations.length, 'package', 'packages')}`
       : 'passed';
+  const rulesFrom = run.rulesFrom ? ` (rules from ${run.rulesFrom})` : '';
   // a `*` marks a license the scanner guessed from text; a policy can only trust it as far as the guess goes
   const failed = new Set(run.violations.map((v) => v.package));
   const guessed = run.policyChecked
@@ -479,12 +485,13 @@ export function runSummary(
   if (guessed.length > SUMMARY_GUESSES)
     shownGuesses.push(`${guessed.length - SUMMARY_GUESSES} more`);
   return [
+    ...(run.config ? [`Config: ${run.config}`] : []),
     `Wrote: ${['json', ...run.formats.map((f) => f.label)].join(', ')}`,
     `License files: ${run.licenseFiles ? `${Object.keys(run.plan.files).length} copied` : 'not copied'}${without}`,
     `Packages: ${total} (${direct} direct, ${transitive} transitive)${pm && pm.name !== 'unknown' ? `, installed with ${describePackageManager(pm)}` : ''}`,
     ...(run.members ? [`Workspace members: ${run.members}, not listed (your own code)`] : []),
     ...(listed.length ? [`Licenses: ${listed.join(', ')}`] : []),
-    `Policy: ${policy}`,
+    `Policy: ${policy}${run.policyChecked ? rulesFrom : ''}`,
     ...(guessed.length
       ? [
           `Check by hand: ${count(guessed.length, 'package', 'packages')} passed on a guessed license (marked *): ${shownGuesses.join(', ')}`,
@@ -558,7 +565,20 @@ export async function readModulePackageJson(path: string): Promise<ProjectInfo> 
   };
 }
 
-export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult> {
+export async function findLicensesInfo(given: RunOptions): Promise<RunResult> {
+  const config = given.config ? loadConfig(given.path, given.config) : undefined;
+  // an option given here wins over the config file's; one left undefined falls back to it
+  const parameter: RunOptions = {
+    ...config?.options,
+    ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)),
+    path: given.path,
+  };
+  const rulesFrom =
+    config &&
+    ((given.failOn === undefined && config.options.failOn?.length) ||
+      (given.onlyAllow === undefined && config.options.onlyAllow?.length))
+      ? config.label
+      : undefined;
   const { path } = parameter;
   const formats = selectFormats(parameter); // before any work, so a typo fails fast
   const rules = {
@@ -653,6 +673,8 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
       policyChecked,
       violations,
       members: memberDirs.length,
+      config: config?.label,
+      rulesFrom,
     }).join('\n'),
   );
   if (violations.length) throw new LicensePolicyError(violations, written.destinationFolder);

@@ -17,6 +17,11 @@ program
   .description('Write a license report for every dependency of a project (npm, Yarn and pnpm).')
   .option('--path <folder>', 'The project to scan: the folder that has package.json (required)')
   .option(
+    '--config <file>',
+    'Read options from this file (default: license-tracker.json or "licenseTracker" in package.json, if there is one)',
+  )
+  .option('--no-config', 'Read no config file')
+  .option(
     '--format <list>',
     'Reports to write besides the JSON: csv, html, junit, markdown (comma-separated), or "all"',
   )
@@ -89,6 +94,7 @@ const options = program.opts<{
   clarificationsFile?: string;
   failOn?: string;
   onlyAllow?: string;
+  config?: string | false;
 }>();
 
 if (!options.path) {
@@ -99,6 +105,7 @@ if (!options.path) {
 
 run({
   path: options.path,
+  config: options.config ?? true,
   isExcel: options.isExcel || false,
   isHtml: options.isHtml || false,
   isJunit: options.isJunit || false,
@@ -111,10 +118,11 @@ run({
   allowIncomplete: options.allowIncomplete,
   production: options.production,
   excludePrivatePackages: options.excludePrivatePackages,
-  excludePackages: toList(options.excludePackages),
+  excludePackages:
+    options.excludePackages === undefined ? undefined : toList(options.excludePackages),
   clarificationsFile: options.clarificationsFile,
-  failOn: toList(options.failOn),
-  onlyAllow: toList(options.onlyAllow),
+  failOn: options.failOn === undefined ? undefined : toList(options.failOn),
+  onlyAllow: options.onlyAllow === undefined ? undefined : toList(options.onlyAllow),
 }).catch((err) => {
   console.error(`Error: ${err instanceof Error ? err.message : err}`);
   process.exitCode = 1;

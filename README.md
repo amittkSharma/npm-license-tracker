@@ -25,6 +25,7 @@ never modifies your project.
 - [In a build pipeline](#in-a-build-pipeline)
 - [Everyday tasks](#everyday-tasks)
 - [Options](#options)
+- [Configuration file](#configuration-file)
 - [Package managers and monorepos](#package-managers-and-monorepos)
 - [Reading the report](#reading-the-report)
 - [Using it from code](#using-it-from-code)
@@ -74,7 +75,7 @@ npm-tracker --path .
 
 ## In a build pipeline
 
-Two options do most of the work in CI:
+Two options do most of the work in CI (both can also live in a [configuration file](#configuration-file)):
 
 - `--onlyAllow` or `--failOn` turns the report into a check. The build fails (exit code 1) when a package's
   license isn't on your list, or is on your block list. The reports are written first, so you can still see why.
@@ -217,13 +218,16 @@ since upgraded away from) is reported, and the run carries on:
 Warning: clarification "left-pad@1.3.0" matched no installed package; remove it, or check the name and version
 ```
 
-The file path is relative to the folder you run the command from.
+On the command line the path is relative to the folder you run the command from; in a
+[configuration file](#configuration-file) it is relative to that file.
 
 ## Options
 
 | Option                          | What it does                                                                                                        |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `--path <folder>`               | The project to scan, the folder with `package.json`. Required.                                                      |
+| `--config <file>`               | Read options from this file. Without it, a [configuration file](#configuration-file) in the project is used if there is one. |
+| `--no-config`                   | Ignore any configuration file.                                                                                      |
 | `--format <list>`               | Reports to write besides the JSON: `csv`, `html`, `junit`, `markdown`, or `all`. Example: `--format html,csv`.     |
 | `--outputDir <folder>`          | Where the results go. Default: `npm_licenses` inside the project.                                                   |
 | `--ci`                          | Write the reports straight into the output folder (same path every run) and don't copy license files.               |
@@ -249,6 +253,59 @@ The command exits with 0 when everything went well, and with 1 in three cases. T
    silently leaves packages out is worse than none. The message names the missing packages and the install command for
    your package manager. `--allowIncomplete` writes the report anyway.
 3. Something else went wrong, such as a wrong path, a folder that can't be written, or a broken `package.json`.
+
+## Configuration file
+
+Once a project has settled on its rules, put them in a file next to `package.json` instead of repeating them in every
+pipeline. Name it `license-tracker.json`:
+
+```json
+{
+  "production": true,
+  "format": ["html", "junit"],
+  "onlyAllow": ["@permissive", "Python-2.0"],
+  "excludePackages": ["my-internal-lib"],
+  "clarificationsFile": "licenses/clarifications.json"
+}
+```
+
+Or, if you would rather not add a file, put the same object under a `"licenseTracker"` key in `package.json`. Having
+both is an error, so there is never a doubt about which one counts.
+
+The command then needs only the path:
+
+```sh
+npx npm-license-tracker --path . --ci
+```
+
+The first line of the summary says which file was read, and the policy line says where the rules came from:
+
+```text
+Config: license-tracker.json
+...
+Policy: passed (rules from license-tracker.json)
+```
+
+How it works:
+
+- **Options:** `format` (a list, or `"all"`), `outputDir`, `ci`, `licenseFiles`, `production`, `failOn`, `onlyAllow`,
+  `excludePrivatePackages`, `excludePackages`, `clarificationsFile` and `allowIncomplete`. They mean the same as the
+  command-line options; lists are JSON arrays rather than `;`-separated text. `path` can't be set here.
+- **Command line wins.** An option given on the command line replaces the file's value, lists included:
+  `--onlyAllow MIT` replaces the file's whole `onlyAllow` list. One limit: a `true` in the file can't be turned off from
+  the command line. Use `--no-config`, or `--config` with another file, for that.
+- **Where it is looked for:** in the `--path` folder, then, for a workspace member, in the workspace root. Never
+  further up, so a stray file in your home folder can't change a scan. `--config <file>` names a file directly.
+- **Relative paths** (`outputDir`, `clarificationsFile`) are relative to the configuration file, so the result is the
+  same from whichever folder you run the command.
+- **Checked strictly.** A misspelled option, a wrong type or broken JSON stops the run before anything is scanned:
+
+  ```text
+  Error: license-tracker.json: unknown option "onlyallow". Did you mean "onlyAllow"? ...
+  ```
+
+From code, `run()` reads a configuration file only when you ask: `config: true` to look for one, or
+`config: "path/to/file.json"`.
 
 ## Package managers and monorepos
 
@@ -329,6 +386,7 @@ try {
     failOn: ["GPL-3.0"],
     // ci: true,            same as --ci
     // licenseFiles: false, same as --noLicenseFiles
+    // config: true,        read license-tracker.json; options given here win
   });
   console.log(`Reports are in ${outputFolder}`);
 } catch (err) {

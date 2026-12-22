@@ -9,6 +9,12 @@ export type FormatName = 'csv' | 'html' | 'junit' | 'markdown';
 export interface RunOptions {
   /** Path to the project directory containing package.json */
   path: string;
+  /**
+   * Read options from a config file: `true` looks for `license-tracker.json` or a `"licenseTracker"` key in
+   * package.json, in `path` and then in its workspace root; a string names the file. Options passed here win.
+   * Not read unless set (the CLI sets it unless `--no-config` is given).
+   */
+  config?: boolean | string;
   /** Also generate a CSV report. Defaults to false. */
   isExcel?: boolean;
   /** Also generate a self-contained HTML report. Defaults to false. */
