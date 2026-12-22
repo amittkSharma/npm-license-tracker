@@ -208,6 +208,17 @@ State a license the tool can't work out (see [UNKNOWN and guessed licenses](#unk
 npx npm-license-tracker --path . --clarificationsFile clarifications.json
 ```
 
+Keys are `name@version`. A range such as `pako@^1.0.0` also works, but prefer exact versions: an exact
+key stops applying when the package is upgraded, so you look at the new version's license again instead of
+carrying the old answer forward. An entry that matches nothing installed (a typo, or a version you have
+since upgraded away from) is reported, and the run carries on:
+
+```text
+Warning: clarification "left-pad@1.3.0" matched no installed package; remove it, or check the name and version
+```
+
+The file path is relative to the folder you run the command from.
+
 ## Options
 
 | Option                          | What it does                                                                                                        |

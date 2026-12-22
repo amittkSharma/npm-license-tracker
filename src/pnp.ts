@@ -150,7 +150,7 @@ export async function scanPnp(
   declared: DeclaredDependency[],
   options: Options,
   scanDirectory: ScanDirectory,
-): Promise<{ result: LicenseMap; gaps: ScanGap[] }> {
+): Promise<{ result: LicenseMap; gaps: ScanGap[]; installed: string[] }> {
   const { packages, rootDependencies, orphans, workspaces } = listPnpPackages(
     readPnpState(root),
     root,
@@ -264,5 +264,9 @@ export async function scanPnp(
       gaps.push({ kind: 'not-installed', what: pkg.key, requiredBy: '.pnp.cjs' });
     }
   }
-  return { result, gaps };
+  // every package Yarn installed, as name@version, whether or not this run reports it
+  const installed = [...packages.values()].map(
+    (pkg) => `${pkg.name}@${baseReference(pkg.reference).replace(/^npm:/, '')}`,
+  );
+  return { result, gaps, installed };
 }

@@ -113,7 +113,7 @@ type ScanOptions = Pick<
  * Fails early, with a clear message, on a clarifications file license-checker would silently
  * ignore (unreadable/invalid JSON) or would answer by killing the process (a `checksum` mismatch).
  */
-export function validateClarificationsFile(file: string): void {
+export function validateClarificationsFile(file: string): string[] {
   let data: unknown;
   try {
     data = JSON.parse(readFileSync(file, 'utf8'));
@@ -130,6 +130,39 @@ export function validateClarificationsFile(file: string): void {
     if ('checksum' in entry) {
       throw new Error(
         `Clarifications file ${file}: entry "${key}" uses "checksum", which is not supported (a mismatch would terminate the process); remove it`,
+      );
+    }
+  }
+  return Object.keys(data);
+}
+
+/**
+ * The scanner silently ignores a clarification that matches nothing, so a mistyped name, or a
+ * version left behind by an upgrade, would quietly stop correcting a license. Each one is reported.
+ */
+export function warnUnusedClarifications(
+  keys: string[],
+  installed: Iterable<string>,
+  excludePackages: string[],
+): void {
+  const exact = new Set(installed);
+  const names = new Set([...exact].map((key) => key.slice(0, key.lastIndexOf('@'))));
+  for (const key of keys) {
+    const at = key.lastIndexOf('@');
+    const name = at > 0 ? key.slice(0, at) : key;
+    const version = at > 0 ? key.slice(at + 1) : '';
+    if (excludePackages.some((prefix) => name.startsWith(prefix))) {
+      console.warn(
+        `Warning: clarification "${key}" applies to a package left out by excludePackages, so it has no effect`,
+      );
+      continue;
+    }
+    // ponytail: a range key ("pako@^1.0.0") counts as used when any version of the package is
+    // installed; checking the range itself needs semver, which is kept out of the dependencies
+    const used = /^\d+\.\d+\.\d+([-+].*)?$/.test(version) ? exact.has(key) : names.has(name);
+    if (!used) {
+      console.warn(
+        `Warning: clarification "${key}" matched no installed package; remove it, or check the name and version`,
       );
     }
   }
@@ -537,14 +570,16 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
     throw new Error('The ci option does not copy license files: remove licenseFiles: true, or ci');
   }
   const licenseFiles = parameter.licenseFiles ?? !parameter.ci;
-  if (parameter.clarificationsFile)
-    validateClarificationsFile(resolve(parameter.clarificationsFile));
+  const clarified = parameter.clarificationsFile
+    ? validateClarificationsFile(resolve(parameter.clarificationsFile))
+    : [];
   const { name, declared, rootKey } = await readModulePackageJson(path);
   const scanOptions = { ...parameter, excludePackages: toList(parameter.excludePackages) };
   const scanDirectory: ScanDirectory = (dir) =>
     findLicenses(dir, { ...parameter, production: false });
   let result: LicenseMap;
   let gaps: ScanGap[];
+  let installed: Iterable<string>;
   // run from inside a workspace member, the install (lockfile, node_modules, .pnp.cjs) is the workspace root's
   const workspaceRoot = findWorkspaceRoot(path);
   const packageManager = detectPackageManager(workspaceRoot ?? path);
@@ -561,7 +596,7 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
   }));
   if (packageManager.layout === 'pnp') {
     // Yarn Plug'n'Play has no node_modules: the packages are listed in .pnp.cjs and live in zip archives
-    ({ result, gaps } = await scanPnp(path, declared, scanOptions, scanDirectory));
+    ({ result, gaps, installed } = await scanPnp(path, declared, scanOptions, scanDirectory));
   } else {
     // The scanner reads node_modules; a layout it only partly reads (pnpm's symlinked store) is completed.
     // Its own production mode starts from the root package.json alone, which in a monorepo declares only
@@ -580,9 +615,12 @@ export async function findLicensesInfo(parameter: RunOptions): Promise<RunResult
           !(info.path && own.has(realPath(info.path))) && (!needed || needed.has(key)),
       ),
     );
-    result = withPreferredCopies(result, installedCopies([path, ...memberDirs]));
+    const copies = installedCopies([path, ...memberDirs]);
+    result = withPreferredCopies(result, copies);
     gaps = findScanGaps(path, declared, result, options);
+    installed = [...Object.keys(complete), ...copies.keys()];
   }
+  warnUnusedClarifications(clarified, installed, scanOptions.excludePackages);
   if (gaps.length) {
     // fail before anything is written, unless the user explicitly accepts an incomplete report
     const install = installCommand(packageManager);
