@@ -533,7 +533,7 @@ breaking change (it changes what a policy accepts), so it waits for a major rele
 package.json, looked for in `path` and then in its workspace root (`findWorkspaceRoot`), and nowhere above; a string
 `config` names the file. Both places in one folder is an error. Every key is checked against a table of option names
 and kinds (boolean, list of strings, path, format) before anything is scanned; an unknown key gets the closest known
-name (edit distance 2 or less) as a suggestion. Relative paths resolve against the file's folder.
+name (edit distance 2 or less) as a suggestion. An empty `failOn` / `onlyAllow` list is refused, since it would silently disable the policy. Relative paths resolve against the file's folder.
 
 `findLicensesInfo` merges the result under the options it was given: any option that is not `undefined` wins, so the
 CLI passes `undefined` for every flag that was not typed (lists included). `run()` reads a config only when `config` is

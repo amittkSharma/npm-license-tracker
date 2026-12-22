@@ -65,6 +65,13 @@ function parse(data: unknown, label: string, baseDir: string): ConfigOptions {
     const isList = Array.isArray(value) && value.every((item) => typeof item === 'string');
     if (kind === 'boolean' && typeof value !== 'boolean') fail(`"${key}" must be true or false`);
     if (kind === 'list' && !isList) fail(`"${key}" must be a list of strings, such as ["MIT"]`);
+    // an empty rule list turns the license check off without a word; in a shared file that must be deliberate
+    if (
+      (key === 'failOn' || key === 'onlyAllow') &&
+      !(value as string[]).some((item) => item.trim())
+    ) {
+      fail(`"${key}" is empty, so it would check nothing: list at least one license, or remove it`);
+    }
     if (kind === 'path' && typeof value !== 'string') fail(`"${key}" must be a string`);
     if (kind === 'format' && value !== 'all' && !isList) {
       fail(`"${key}" must be "all" or a list, such as ["html", "csv"]`);

@@ -304,6 +304,24 @@ How it works:
   Error: license-tracker.json: unknown option "onlyallow". Did you mean "onlyAllow"? ...
   ```
 
+  An empty `failOn` or `onlyAllow` list is refused too, because it would switch the license check off without a word.
+
+**Who can change the rules.** The file lives in the repository, so anyone who can change the code can also widen
+`onlyAllow` or add `allowIncomplete`, and the check would still pass. If the check guards your releases, make changes to
+it need a review. On GitHub, add a line to `.github/CODEOWNERS` and turn on "Require review from Code Owners" in the
+branch protection rule for your main branch:
+
+```text
+/license-tracker.json  @your-org/legal-reviewers
+/package.json          @your-org/legal-reviewers
+```
+
+`package.json` is listed because it can hold the same settings. It changes often, so if that is too many reviews, use
+`license-tracker.json` and drop the `package.json` line: adding a `"licenseTracker"` key next to an existing
+`license-tracker.json` stops the run with an error, so the rules can't be swapped that way. Azure Repos has the same idea as "Automatically included
+reviewers" in a branch policy. Alternatively, keep the rules out of the repository: run the pipeline with `--no-config`
+and the options on the command line, or with `--config` pointing to a file the pipeline owns.
+
 From code, `run()` reads a configuration file only when you ask: `config: true` to look for one, or
 `config: "path/to/file.json"`.
 

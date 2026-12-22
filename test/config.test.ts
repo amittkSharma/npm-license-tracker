@@ -110,6 +110,12 @@ test('config files are checked strictly', () => {
   bad({ failOn: 'MIT;ISC' }, /"failOn" must be a list of strings, such as \["MIT"\]/);
   bad({ format: 'csv' }, /"format" must be "all" or a list, such as \["html", "csv"\]/);
   bad({ outputDir: 3 }, /"outputDir" must be a string/);
+  // an empty rule list would quietly turn the license check off
+  bad(
+    { onlyAllow: [] },
+    /"onlyAllow" is empty, so it would check nothing: list at least one license, or remove it/,
+  );
+  bad({ failOn: [' '] }, /"failOn" is empty/);
   bad([], /must be a JSON object/);
   // both places at once is ambiguous
   writeJson(file, {});
