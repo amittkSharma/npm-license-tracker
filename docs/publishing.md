@@ -54,8 +54,8 @@ It needs a built `dist/`, so run `npm run build` first (or just run `npm run pre
 
 ## Release checklist
 
-1. Work on a branch and merge to `master` once the checks pass. There is no CI workflow in the repository yet, so run
-   them locally:
+1. Work on a branch and merge to `master` once the checks pass. `.github/workflows/ci.yml` runs them on GitHub for every
+   push and pull request to `master` (Node 22 and 24, Linux); to run them locally first:
    ```sh
    npm run lint && npm run typecheck && npm test && npm run build && npm run test:dist
    ```
