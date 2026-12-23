@@ -81,6 +81,24 @@ It needs a built `dist/`, so run `npm run build` first (or just run `npm run pre
    npm publish
    ```
 
+## Code owners
+
+`.github/CODEOWNERS` names the files where one careless change affects every user: the license presets
+(`src/policy.ts`), the dependencies (`package.json`, `package-lock.json`), what gets published (`.npmignore`, this
+file) and `.github/` itself. A pull request that touches one of them automatically requests the maintainer's review.
+
+The review is only *requested* for now. Making it *required* ("Require review from Code Owners" in the branch
+protection rule, or a ruleset, for `master`) only makes sense once there is a second maintainer: GitHub does not let
+authors approve their own pull requests, so with a single owner every one of the maintainer's own PRs would be
+blocked. When someone else gets write access:
+
+1. Add them next to the owner on the lines they should review.
+2. In the repository settings, add a branch protection rule (or ruleset) for `master` with "Require a pull request
+   before merging" and "Require review from Code Owners".
+3. Stop pushing directly to `master`; the rule only checks pull requests.
+
+`.github/` is listed in `.npmignore`, so the file is not part of the published package.
+
 ## Troubleshooting
 
 - **`dist/` is missing after cloning**: run `npm install` (triggers `prepare`) or `npm run build`.

@@ -1,0 +1,17 @@
+# Changes to these files affect every user of the package, so they need the maintainer's review.
+# GitHub requests the review automatically; it becomes required once "Require review from Code Owners"
+# is turned on for master (see docs/publishing.md, "Code owners").
+
+# The license presets: widening @permissive loosens every user's policy
+/src/policy.ts        @amittkSharma
+
+# Dependencies are installed by everyone who installs the package
+/package.json         @amittkSharma
+/package-lock.json    @amittkSharma
+
+# What gets published, and how
+/.npmignore           @amittkSharma
+/docs/publishing.md   @amittkSharma
+
+# This file, and any future workflows
+/.github/             @amittkSharma

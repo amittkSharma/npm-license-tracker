@@ -459,6 +459,9 @@ npm run typecheck
 npm test
 ```
 
+Changes to the license presets, the dependencies or the publishing setup are reviewed by the maintainer (see
+[`.github/CODEOWNERS`](.github/CODEOWNERS)), because they affect everyone who uses the package.
+
 ## License
 
 [MIT](LICENSE)
