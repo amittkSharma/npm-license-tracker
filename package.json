@@ -1,6 +1,6 @@
 {
   "name": "npm-license-tracker",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Generate a license report for every npm dependency of a project, as JSON, CSV, HTML, Markdown or JUnit. Works with npm, Yarn and pnpm.",
   "keywords": [
     "license",
