@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [4.1.2](https://github.com/amittkSharma/npm-license-tracker/compare/v4.1.1...v4.1.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* a dependency label drops only a leading ^ or ~ ([12e9433](https://github.com/amittkSharma/npm-license-tracker/commit/12e943300bf84dea9c034d5eba645543e80b0376))
+* excludePackages "baz" no longer hides an unused "bazooka" clarification ([f057bb0](https://github.com/amittkSharma/npm-license-tracker/commit/f057bb0bdf2409da5c77b185db2f6a01aacddd16))
+
 ## [4.1.1](https://github.com/amittkSharma/npm-license-tracker/compare/v4.1.0...v4.1.1) (2026-12-30)
 
 
