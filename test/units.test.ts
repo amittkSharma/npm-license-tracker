@@ -524,3 +524,10 @@ test('presets: a misspelled preset is an error, never a silent "matches nothing"
     /Unknown license preset "@permisive" in onlyAllow\. Known presets: @permissive, @weak-copyleft, @strong-copyleft, @unknown/,
   );
 });
+
+test('getDependencies drops only a leading ^ or ~ from the label, whatever else the range holds', () => {
+  const labels = getDependencies({ a: '~1.2.3', b: '1.x || ^2.0.0', c: '>=1.0.0' }).map(
+    (d) => d.label,
+  );
+  assert.deepEqual(labels, ['a@1.2.3', 'b@1.x || ^2.0.0', 'c@>=1.0.0']);
+});

@@ -521,10 +521,12 @@ export function getDependencies(
 ): DeclaredDependency[] {
   const toDeclared =
     (type: DeclaredDependency['type']) =>
-    ([name, version]: [string, string]): DeclaredDependency => {
-      const label = version.indexOf('^') >= 0 ? version.slice(1) : version;
-      return { name, version, label: `${name}@${label}`, type };
-    };
+    ([name, version]: [string, string]): DeclaredDependency => ({
+      name,
+      version,
+      label: `${name}@${version.replace(/^[\^~]/, '')}`,
+      type,
+    });
   return [
     ...declaredEntries(dependencies).map(toDeclared('dependency')),
     ...declaredEntries(devDependencies).map(toDeclared('devDependency')),
