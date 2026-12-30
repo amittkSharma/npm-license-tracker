@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import fs, { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import {
@@ -187,20 +187,47 @@ export async function findLicenses(path: string, scan: ScanOptions = {}): Promis
   // license-checker-rseidelsohn is ESM-only; a dynamic import() loads it from our CommonJS build
   // on every supported Node version (a plain require() only works on Node >= 20.19).
   const { init } = await import('license-checker-rseidelsohn');
-  return new Promise((resolve, reject) => {
-    init(options, (err, licenseMap) => {
-      // a project with no dependencies (or a name npm rejects, such as "My App") has nothing to report
-      if (err && /No packages found/.test(String(err))) {
-        resolve({});
-        return;
-      }
-      if (err) {
-        reject(new Error(exceptions.ErrorInReadingNpmPackages(path, err)));
-        return;
-      }
-      resolve(licenseMap as unknown as LicenseMap);
-    });
-  });
+  return withQuietExistsSync(
+    () =>
+      new Promise((resolve, reject) => {
+        init(options, (err, licenseMap) => {
+          // a project with no dependencies (or a name npm rejects, such as "My App") has nothing to report
+          if (err && /No packages found/.test(String(err))) {
+            resolve({});
+            return;
+          }
+          if (err) {
+            reject(new Error(exceptions.ErrorInReadingNpmPackages(path, err)));
+            return;
+          }
+          resolve(licenseMap as unknown as LicenseMap);
+        });
+      }),
+  );
+}
+
+let quietScans = 0;
+let realExistsSync: typeof fs.existsSync | undefined;
+
+/**
+ * license-checker-rseidelsohn 4.4.2 calls `fs.existsSync(undefined)` for a dependency it can't place (one
+ * that isn't installed, or lives where it doesn't look). Node answers `false`, and from Node 24 also prints
+ * a DEP0187 deprecation warning for it, which users would see on every such run. While a scan runs, a call
+ * without a path gets the same `false` without the warning; any other call goes to Node untouched.
+ * ponytail: patches the shared `fs` object for the duration of a scan; drop it once the scanner is upgraded
+ * (its 6.x line needs Node 24).
+ */
+async function withQuietExistsSync<T>(scan: () => Promise<T>): Promise<T> {
+  if (quietScans++ === 0) {
+    const existsSync = fs.existsSync;
+    realExistsSync = existsSync;
+    fs.existsSync = (path) => path !== undefined && path !== null && existsSync(path);
+  }
+  try {
+    return await scan();
+  } finally {
+    if (--quietScans === 0 && realExistsSync) fs.existsSync = realExistsSync;
+  }
 }
 
 /**
