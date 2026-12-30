@@ -29,6 +29,7 @@ function pnpmPatterns(root: string): string[] {
   const patterns: string[] = [];
   let inPackages = false;
   for (const line of text.split(/\r?\n/)) {
+    if (/^\s*#/.test(line)) continue; // a comment, wherever it starts, doesn't end the list
     if (/^\S/.test(line)) inPackages = /^packages\s*:\s*(#.*)?$/.test(line);
     const item = inPackages && /^\s+-\s*(['"]?)([^'"#]+?)\1\s*(#.*)?$/.exec(line);
     if (item) patterns.push(item[2]);

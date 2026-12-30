@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { run } from '../src/index';
 import { findWorkspaceMembers } from '../src/workspaces';
@@ -237,4 +237,18 @@ test('pnpm: a peer dependency linked next to the package in the store is reporte
     const report = await reportAt(root, { production, outputDir: makeTree({}) });
     assert.deepEqual(Object.keys(report.packages).sort(), ['react:1.0.0', 'ui:1.0.0']);
   }
+});
+
+test('pnpm-workspace.yaml: a comment at the start of a line inside the packages list does not end it', () => {
+  const root = makeTree({
+    'package.json': { name: 'mono' },
+    'packages/lib/package.json': {},
+    'apps/web/package.json': {},
+  });
+  writeFileSync(
+    join(root, 'pnpm-workspace.yaml'),
+    "packages:\n  - 'packages/*'\n# the apps\n  - 'apps/*'\nonlyBuiltDependencies:\n  - esbuild\n",
+  );
+  const members = findWorkspaceMembers(root).map((dir) => relative(realpathSync(root), dir));
+  assert.deepEqual(members.sort(), [join('apps', 'web'), join('packages', 'lib')]);
 });
