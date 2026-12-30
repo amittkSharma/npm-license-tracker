@@ -268,5 +268,12 @@ export async function scanPnp(
   const installed = [...packages.values()].map(
     (pkg) => `${pkg.name}@${baseReference(pkg.reference).replace(/^npm:/, '')}`,
   );
-  return { result, gaps, installed };
+  // archives are read several at a time, so `result` fills in whatever order they finish: sort it,
+  // as the node_modules scan is, so every run writes the same report
+  const sorted: LicenseMap = Object.fromEntries(
+    Object.keys(result)
+      .sort()
+      .map((key) => [key, result[key]]),
+  );
+  return { result: sorted, gaps, installed };
 }

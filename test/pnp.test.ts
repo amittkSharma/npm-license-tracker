@@ -345,3 +345,16 @@ test("Plug'n'Play monorepo: --production follows each workspace member's depende
     /is a workspace member of a Yarn Plug'n'Play project: run the tool in the workspace root/,
   );
 });
+
+test("Plug'n'Play: packages are listed in name order, so every run writes the same JSON", async () => {
+  // listed in Yarn's registry in reverse order, and read 8 at a time: the report must not depend on either
+  const names = Array.from({ length: 20 }, (_, i) => `pkg-${String(i).padStart(2, '0')}`).reverse();
+  const root = makePnpProject({ prod: names, packages: names.map((name) => ({ name })) });
+  const first = await reportOf(root);
+  assert.deepEqual(Object.keys(first.packages), keys(first.packages));
+  const second = await reportOf(root);
+  assert.equal(
+    readFileSync(join(second.outputFolder, 'npm_licenses.json'), 'utf8'),
+    readFileSync(join(first.outputFolder, 'npm_licenses.json'), 'utf8'),
+  );
+});
