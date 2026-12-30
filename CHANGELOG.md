@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [4.1.3](https://github.com/amittkSharma/npm-license-tracker/compare/v4.1.2...v4.1.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* no DEP0187 deprecation warning on Node 24 ([61cc347](https://github.com/amittkSharma/npm-license-tracker/commit/61cc3472cd02e108cdcdcddeb10f9c631f8f3103))
+
 ## [4.1.2](https://github.com/amittkSharma/npm-license-tracker/compare/v4.1.1...v4.1.2) (2026-12-30)
 
 
