@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [4.1.1](https://github.com/amittkSharma/npm-license-tracker/compare/v4.1.0...v4.1.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* the same JSON on every run for Yarn Plug'n'Play projects ([beb2ec7](https://github.com/amittkSharma/npm-license-tracker/commit/beb2ec75af1ee5f1e483c52eb6353acec4d9b4c8))
+
 ## [4.1.0](https://github.com/amittkSharma/npm-license-tracker/compare/v4.0.0...v4.1.0) (2026-12-23)
 
 
