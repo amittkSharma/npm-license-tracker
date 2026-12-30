@@ -60,3 +60,20 @@ test("Plug'n'Play: clarifications are checked against Yarn's package list, produ
     'Warning: clarification "zzz@1.0.0" matched no installed package; remove it, or check the name and version',
   ]);
 });
+
+test('excludePackages "baz" leaves out baz only: a stale bazooka clarification is still reported', async () => {
+  const root = makeFixture();
+  const file = writeJson(join(root, 'clarifications.json'), {
+    'bazooka@1.0.0': { licenses: 'MIT' }, // not installed
+    'baz@3.0.0': { licenses: 'MIT' }, // installed, but excluded
+  });
+  const warnings = await warningsOf({
+    path: root,
+    clarificationsFile: file,
+    excludePackages: ['baz'],
+  });
+  assert.deepEqual(warnings, [
+    'Warning: clarification "bazooka@1.0.0" matched no installed package; remove it, or check the name and version',
+    'Warning: clarification "baz@3.0.0" applies to a package left out by excludePackages, so it has no effect',
+  ]);
+});

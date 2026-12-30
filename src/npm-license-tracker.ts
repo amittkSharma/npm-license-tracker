@@ -138,6 +138,13 @@ export function validateClarificationsFile(file: string): string[] {
 }
 
 /**
+ * The scanner's exclusion rule, for a clarification key: `name` matches that package only (not `name-other`),
+ * `name@4` or `name@4.1.0` match the versions that start with it.
+ */
+const isExcludedBy = (pattern: string, name: string, key: string): boolean =>
+  pattern.lastIndexOf('@') > 0 ? key.startsWith(pattern) : name === pattern;
+
+/**
  * The scanner silently ignores a clarification that matches nothing, so a mistyped name, or a
  * version left behind by an upgrade, would quietly stop correcting a license. Each one is reported.
  */
@@ -152,7 +159,7 @@ export function warnUnusedClarifications(
     const at = key.lastIndexOf('@');
     const name = at > 0 ? key.slice(0, at) : key;
     const version = at > 0 ? key.slice(at + 1) : '';
-    if (excludePackages.some((prefix) => name.startsWith(prefix))) {
+    if (excludePackages.some((pattern) => isExcludedBy(pattern, name, key))) {
       console.warn(
         `Warning: clarification "${key}" applies to a package left out by excludePackages, so it has no effect`,
       );
