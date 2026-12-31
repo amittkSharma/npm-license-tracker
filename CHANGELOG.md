@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [4.1.5](https://github.com/amittkSharma/npm-license-tracker/compare/v4.1.4...v4.1.5) (2026-12-31)
+
+
+### Bug Fixes
+
+* read versions with build metadata ([cdc556f](https://github.com/amittkSharma/npm-license-tracker/commit/cdc556ff867f929cb0f102353fb5accfbefbf53f))
+
 ## [4.1.4](https://github.com/amittkSharma/npm-license-tracker/compare/v4.1.3...v4.1.4) (2026-12-30)
 
 
