@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -266,4 +266,26 @@ test("the project's own optional and peer dependencies are direct, and may be ab
     }),
   });
   await assert.rejects(run({ path: broken }), /Not installed:\n\s+- gone/);
+});
+
+test('a version with build metadata (16.14.0+4.13.0) is read and kept by --production', async () => {
+  // the scanner keys it by semver, without the metadata; the completeness check and --production did not
+  const root = makeFixture({
+    version: '1.0.0+build.1', // the project's own version too: it must not be listed as its own dependency
+    dependencies: { foo: '^1.0.0', '@sc/bar': '2.0.0', meta: '1.0.0' },
+  });
+  const dir = join(root, 'node_modules', 'meta');
+  mkdirSync(dir);
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ name: 'meta', version: '1.0.0+build.7', license: 'MIT' }),
+  );
+  const outputDir = makeTree({});
+  const { outputFolder } = await run({ path: root, outputDir, production: true, ci: true });
+  const report = JSON.parse(readFileSync(join(outputFolder, 'npm_licenses.json'), 'utf8'));
+  assert.deepEqual(Object.keys(report.license.packages).sort(), [
+    '@sc-bar:2.0.0',
+    'foo:1.0.0',
+    'meta:1.0.0',
+  ]);
 });

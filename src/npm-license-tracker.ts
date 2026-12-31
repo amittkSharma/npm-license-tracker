@@ -14,6 +14,7 @@ import * as exceptions from './exceptions';
 import { FORMATS, type Format, selectFormats } from './formats';
 import {
   installedCopies,
+  packageKey,
   preferredCopy,
   readJsonOrUndefined,
   realPath,
@@ -588,10 +589,7 @@ export async function readModulePackageJson(path: string): Promise<ProjectInfo> 
       typeof packageData.name === 'string' && packageData.name
         ? packageData.name
         : basename(resolve(path)),
-    rootKey:
-      packageData.name && packageData.version
-        ? `${packageData.name}@${packageData.version}`
-        : undefined,
+    rootKey: packageData.name && packageData.version ? packageKey(packageData) : undefined,
     declared: getDependencies(
       packageData.dependencies,
       packageData.devDependencies,

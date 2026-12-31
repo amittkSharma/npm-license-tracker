@@ -18,6 +18,14 @@ export const readJsonOrUndefined = (file: string): unknown => {
 };
 
 /** Real path (symlinks resolved), or the absolute input when it does not exist. */
+/**
+ * `name@version` as the scanner keys a package. Its version is semver's, which leaves out build metadata:
+ * `16.14.0+4.13.0` in package.json is `16.14.0`. Every key compared with the scanner's result is made here,
+ * so that such a package is neither counted as unread nor dropped by `--production`.
+ */
+export const packageKey = (pkg: { name?: unknown; version?: unknown }): string =>
+  `${pkg.name}@${String(pkg.version).replace(/\+.*$/, '')}`;
+
 export const realPath = (p: string): string => {
   try {
     return realpathSync(p);
@@ -108,7 +116,7 @@ export function installedCopies(roots: string[]): Map<string, string[]> {
         : [entry]) {
         const pkg = readPackageJson(dir);
         if (pkg?.name && pkg.version) {
-          const key = `${pkg.name}@${pkg.version}`;
+          const key = packageKey(pkg);
           copies.set(key, [...(copies.get(key) ?? []), dir]);
         }
         folders.push(join(dir, 'node_modules'));

@@ -1,4 +1,10 @@
-import { type PackageJson, readPackageJson, realPath, resolveInstalled } from './fs-utils';
+import {
+  type PackageJson,
+  packageKey,
+  readPackageJson,
+  realPath,
+  resolveInstalled,
+} from './fs-utils';
 import type { DeclaredDependency, LicenseMap, RunOptions } from './types';
 
 export interface ScanGap {
@@ -60,9 +66,7 @@ export interface Manifest {
 /** Whether the user's exclusion options leave this package out (the scanner's own prefix rule). */
 export const isExcludedPackage = (pkg: PackageJson, options: Options): boolean =>
   (!!options.excludePrivatePackages && !!pkg.private) ||
-  toArray(options.excludePackages).some((pattern) =>
-    matchesExclusion(`${pkg.name}@${pkg.version}`, pattern),
-  );
+  toArray(options.excludePackages).some((pattern) => matchesExclusion(packageKey(pkg), pattern));
 
 const toArray = (value: string[] | undefined): string[] => value ?? [];
 
@@ -111,7 +115,7 @@ export function findScanGaps(
       if (!gaps.has(key)) gaps.set(key, { kind: 'not-installed', what: name, requiredBy });
       return;
     }
-    const what = `${found.pkg.name}@${found.pkg.version}`;
+    const what = packageKey(found.pkg);
     if (scannedKeys.has(what) || own.has(realPath(found.dir))) return;
     if (isExcluded(found.pkg)) {
       // left out on purpose, but whatever it needs is still installed and still belongs in the report
@@ -173,7 +177,7 @@ export function productionPackages(projects: Manifest[]): Set<string> {
   const visit = (from: string, name: string) => {
     const found = resolveInstalled(from, name);
     if (!found) return; // a missing one is a gap, reported by findScanGaps
-    keys.add(`${found.pkg.name}@${found.pkg.version}`);
+    keys.add(packageKey(found.pkg));
     const real = realPath(found.dir);
     if (!visited.has(real)) {
       visited.add(real);
